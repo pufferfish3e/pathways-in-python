@@ -5,7 +5,7 @@ import pygame
 import sys
 from bs4 import BeautifulSoup
 from langchain_core.messages import HumanMessage, SystemMessage
-# hello guys hi aniq!
+# hello guys hi aniq and kendrick!
 
 class GameApp:
     """Main game application class."""
