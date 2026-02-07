@@ -1,7 +1,7 @@
 """
 LangChain integration utilities.
 """
-from langchain.schema import HumanMessage, SystemMessage, AIMessage
+from langchain_core.messages import HumanMessage, SystemMessage, AIMessage
 from typing import List
 
 

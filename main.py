@@ -4,7 +4,7 @@ Main pygame application with bs4 and langchain integration.
 import pygame
 import sys
 from bs4 import BeautifulSoup
-from langchain.schema import HumanMessage, SystemMessage
+from langchain_core.messages import HumanMessage, SystemMessage
 
 
 class GameApp:
