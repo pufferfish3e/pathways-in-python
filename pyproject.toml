@@ -1,0 +1,32 @@
+[project]
+name = "pathways-in-python"
+version = "0.1.0"
+description = "A pygame application with bs4 and langchain integration"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "pygame>=2.5.0",
+    "beautifulsoup4>=4.12.0",
+    "langchain>=0.1.0",
+    "langchain-community>=0.0.10",
+    "requests>=2.31.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.4.0",
+    "black>=23.0.0",
+    "ruff>=0.1.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.black]
+line-length = 100
+target-version = ["py310", "py311", "py312"]
