@@ -3,7 +3,8 @@
 import pygame
 import sys
 from .constants import *
-from .states import MenuState, CutsceneState, GameState
+from .states import MenuState, CutsceneState, GameState, PuzzleState
+from .puzzles import Puzzle1AAttendance
 
 
 class GameApp:
@@ -46,6 +47,17 @@ class GameApp:
             self.current_state_enum = new_state_enum
             self.current_state = self.states[new_state_enum]
             self.current_state.enter()
+    
+    def start_puzzle(self, puzzle):
+        """Start a puzzle state.
+        
+        Args:
+            puzzle: The puzzle object to display
+        """
+        self.current_state.exit()
+        self.current_state_enum = GameStateEnum.PUZZLE
+        self.current_state = PuzzleState(self, puzzle)
+        self.current_state.enter()
     
     def handle_events(self):
         """Handle pygame events."""
