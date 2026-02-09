@@ -2,6 +2,8 @@
 
 import pygame
 from typing import Optional, Callable
+import re
+from .constants import *
 
 
 class CodeEditor:
@@ -23,7 +25,10 @@ class CodeEditor:
         self.code_lines = []
         self.cursor_line = 0
         self.cursor_pos = 0  # Position within the line being edited
-        self.font_mono = pygame.font.Font(None, 26)  # Increased from 18 to 26
+        try:
+            self.font_mono = pygame.font.Font(FONT_CODE_PATH, FONT_SIZE_CODE)
+        except:
+            self.font_mono = pygame.font.Font(None, 26)  # Fallback
         self.bg_color = (10, 20, 10)  # Deep green/black
         self.text_color = (0, 255, 0)  # Bright green glow
         self.line_num_color = (0, 150, 0)  # Darker green
@@ -31,6 +36,7 @@ class CodeEditor:
         self.highlight_line = -1  # Line to highlight as buggy
         self.scanline_surface = None
         self.edited_lines = {}  # Dict to track edited lines
+        self.enable_syntax_highlight = True  # Toggle for syntax highlighting
         
         # Load CRT terminal background image
         try:
@@ -76,6 +82,96 @@ class CodeEditor:
                            (0, y), (self.width, y), 1)
         
         return scanline_surface
+    
+    def _get_syntax_color(self, token: str, text: str) -> tuple:
+        """Get color for syntax token based on simple regex patterns."""
+        if not self.enable_syntax_highlight:
+            return self.text_color
+        
+        # Keywords
+        keywords = {'def', 'class', 'if', 'else', 'elif', 'for', 'while', 'return', 
+                   'import', 'from', 'try', 'except', 'with', 'as', 'pass', 'break',
+                   'continue', 'in', 'not', 'and', 'or', 'is', 'None', 'True', 'False'}
+        if text in keywords:
+            return SYNTAX_KEYWORD
+        
+        # Strings
+        if text.startswith(("'", '"', "'''", '"""')):
+            return SYNTAX_STRING
+        
+        # Comments
+        if text.startswith('#'):
+            return SYNTAX_COMMENT
+        
+        # Numbers
+        if text.replace('.', '').replace('-', '').isdigit():
+            return SYNTAX_NUMBER
+        
+        # Functions (word followed by parenthesis)
+        if re.match(r'^[a-zA-Z_]\w*(?=\()', text):
+            return SYNTAX_FUNCTION
+        
+        # Operators
+        if text in {'+', '-', '*', '/', '%', '=', '==', '!=', '<', '>', '<=', '>=', '(', ')', '[', ']', '{', '}', ',', ':', '.'}:
+            return SYNTAX_OPERATOR
+        
+        return SYNTAX_DEFAULT
+    
+    def _tokenize_line(self, line: str) -> list:
+        """Simple tokenizer for syntax highlighting."""
+        tokens = []
+        current = ""
+        in_string = False
+        string_char = None
+        in_comment = False
+        
+        i = 0
+        while i < len(line):
+            char = line[i]
+            
+            # Handle comments
+            if char == '#' and not in_string:
+                if current:
+                    tokens.append(current)
+                    current = ""
+                tokens.append(line[i:])  # Rest is comment
+                break
+            
+            # Handle strings
+            if char in ('"', "'") and not in_comment:
+                if in_string and char == string_char:
+                    current += char
+                    tokens.append(current)
+                    current = ""
+                    in_string = False
+                    string_char = None
+                elif not in_string:
+                    if current:
+                        tokens.append(current)
+                        current = ""
+                    in_string = True
+                    string_char = char
+                    current = char
+                else:
+                    current += char
+            elif in_string:
+                current += char
+            # Handle operators and delimiters
+            elif char in '+-*/%=!<>()[]{},:. ':
+                if current:
+                    tokens.append(current)
+                    current = ""
+                # Keep spaces as tokens to preserve formatting
+                tokens.append(char)
+            else:
+                current += char
+            
+            i += 1
+        
+        if current:
+            tokens.append(current)
+        
+        return tokens
     
     def draw(self, screen: pygame.Surface):
         """Draw the code editor with CRT aesthetic."""
@@ -123,12 +219,11 @@ class CodeEditor:
                 line_num_text = self.font_mono.render(f"{i+1:2d}", True, self.line_num_color)
                 screen.blit(line_num_text, (self.x + padding_left, current_y))
                 
-                # Render code text LEFT-ALIGNED
+                # Render code text LEFT-ALIGNED with syntax highlighting
                 code_x = self.x + padding_left + 50  # Line numbers + spacing
                 
                 if is_editing:
-                    # Show cursor and allow editing
-                    # Render up to cursor
+                    # Show cursor and allow editing (no syntax highlight during edit)
                     before_cursor = display_line[:self.cursor_pos]
                     after_cursor = display_line[self.cursor_pos:]
                     
@@ -139,13 +234,23 @@ class CodeEditor:
                     cursor_x = code_x + before_text.get_width()
                     pygame.draw.line(screen, (0, 255, 100), (cursor_x, current_y), (cursor_x, current_y + line_height - 5), 2)
                     
-                    # Render after cursor in slightly different color
+                    # Render after cursor
                     after_text = self.font_mono.render(after_cursor, True, self.text_color)
                     screen.blit(after_text, (cursor_x, current_y))
                 else:
-                    # Just render the line
-                    code_text = self.font_mono.render(display_line, True, self.text_color)
-                    screen.blit(code_text, (code_x, current_y))
+                    # Render with syntax highlighting
+                    if self.enable_syntax_highlight:
+                        tokens = self._tokenize_line(display_line)
+                        current_x = code_x
+                        for token in tokens:
+                            color = self._get_syntax_color(token, token)
+                            token_surface = self.font_mono.render(token, True, color)
+                            screen.blit(token_surface, (current_x, current_y))
+                            current_x += token_surface.get_width()
+                    else:
+                        # No syntax highlighting
+                        code_text = self.font_mono.render(display_line, True, self.text_color)
+                        screen.blit(code_text, (code_x, current_y))
                 
                 current_y += line_height
 
@@ -162,7 +267,7 @@ class PuzzleConsole:
         self.output_text = ""
         self.is_error = False
         self.is_success = False
-        self.font_mono = pygame.font.Font(None, 14)
+        self.font_mono = pygame.font.Font(None, FONT_SIZE_CONSOLE_OUTPUT)
         self.bg_color = (10, 20, 10)  # Deep green/black
         self.text_color = (0, 255, 0)  # Bright green
         self.error_color = (255, 100, 100)  # Red
@@ -190,7 +295,7 @@ class PuzzleConsole:
         pygame.draw.rect(screen, (60, 60, 60), (self.x - 3, self.y - 3, self.width + 6, self.height + 6), 2)
         
         # Label
-        label_font = pygame.font.Font(None, 24)
+        label_font = pygame.font.Font(None, FONT_SIZE_CONSOLE_LABEL)
         label_text = label_font.render("output:", True, (0, 200, 100))
         screen.blit(label_text, (self.x + 20, self.y + 15))
         
@@ -299,37 +404,44 @@ class GameRoomRenderer:
                                (self.x + self.width, self.y + i), 1)
         
         # Room title overlay
-        font = pygame.font.Font(None, 24)
+        font = pygame.font.Font(None, FONT_SIZE_ROOM_TITLE)
         title = font.render(self.room_name, True, (100, 150, 255))
         screen.blit(title, (self.x + 10, self.y + 10))
         
-        # Only draw objects/NPCs/player if no background image
-        # (they're already in the image)
-        if not self.bg_image:
-            # Draw objects
-            for grid_x, grid_y, name, color in self.room_objects:
-                px = self.x + grid_x * self.grid_size
-                py = self.y + grid_y * self.grid_size
-                pygame.draw.rect(screen, color, (px, py, self.grid_size - 4, self.grid_size - 4))
-                
-                # Label
-                label_font = pygame.font.Font(None, 14)
-                label = label_font.render(name, True, (200, 200, 200))
-                screen.blit(label, (px + 5, py + 5))
+        # Draw objects as rectangles (always visible)
+        for grid_x, grid_y, name, color in self.room_objects:
+            px = self.x + grid_x * self.grid_size
+            py = self.y + grid_y * self.grid_size
             
-            # Draw NPCs
-            for grid_x, grid_y, name in self.npcs:
-                px = self.x + grid_x * self.grid_size
-                py = self.y + grid_y * self.grid_size
-                pygame.draw.circle(screen, (150, 200, 150), (px + self.grid_size // 2, py + self.grid_size // 2), 15)
-                label_font = pygame.font.Font(None, 12)
-                label = label_font.render(name, True, (200, 200, 200))
-                screen.blit(label, (px + 5, py + self.grid_size - 20))
+            # Draw filled rectangle for object
+            pygame.draw.rect(screen, color, (px + 2, py + 2, self.grid_size - 4, self.grid_size - 4))
+            # Draw border
+            pygame.draw.rect(screen, (200, 200, 200), (px + 2, py + 2, self.grid_size - 4, self.grid_size - 4), 2)
             
-            # Draw player
+            # Label
+            label_font = pygame.font.Font(None, FONT_SIZE_ROOM_OBJECT)
+            label = label_font.render(name, True, (255, 255, 255))
+            # Draw label with shadow for better visibility
+            screen.blit(label, (px + 6, py + 6))
+        
+        # Draw NPCs (always visible)
+        for grid_x, grid_y, name in self.npcs:
+            px = self.x + grid_x * self.grid_size
+            py = self.y + grid_y * self.grid_size
+            pygame.draw.circle(screen, (150, 200, 150), (px + self.grid_size // 2, py + self.grid_size // 2), 15)
+            # Border
+            pygame.draw.circle(screen, (200, 200, 200), (px + self.grid_size // 2, py + self.grid_size // 2), 15, 2)
+            label_font = pygame.font.Font(None, FONT_SIZE_ROOM_NPC)
+            label = label_font.render(name, True, (255, 255, 255))
+            screen.blit(label, (px + 5, py + self.grid_size - 20))
+        
+        # Draw player (always visible)
+        if self.player_pos:
             px = self.x + self.player_pos[0] * self.grid_size
             py = self.y + self.player_pos[1] * self.grid_size
-            pygame.draw.circle(screen, (100, 200, 100), (px + self.grid_size // 2, py + self.grid_size // 2), 12)
+            pygame.draw.circle(screen, (100, 255, 100), (px + self.grid_size // 2, py + self.grid_size // 2), 12)
+            # Border
+            pygame.draw.circle(screen, (255, 255, 255), (px + self.grid_size // 2, py + self.grid_size // 2), 12, 2)
 
 
 class LockDisplay:
@@ -350,7 +462,7 @@ class LockDisplay:
     def draw(self, screen: pygame.Surface):
         """Draw the locks."""
         lock_spacing = 60
-        font = pygame.font.Font(None, 20)
+        font = pygame.font.Font(None, FONT_SIZE_LOCK)
         
         for i in range(self.num_locks):
             x = self.x + i * lock_spacing

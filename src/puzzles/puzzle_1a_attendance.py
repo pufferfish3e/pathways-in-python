@@ -23,6 +23,7 @@ class Puzzle1AAttendance(BasePuzzle):
             title="ATTENDANCE SYSTEM",
             room="DETENTION HALL"
         )
+        self.synopsis = "You found yourself in one of the classrooms\nin the haunted castle. Fix the code to escape."
     
     def get_buggy_code(self) -> str:
         """Return the buggy code that has .append() replaced with ="""

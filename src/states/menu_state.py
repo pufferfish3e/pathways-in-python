@@ -36,10 +36,14 @@ class MenuState(BaseState):
         """Handle menu item selection."""
         selected = self.menu_items[self.selected_menu_item]
         if selected == "Start Game":
-            # Start with Puzzle 1A
-            puzzle = Puzzle1AAttendance()
-            self.game_app.start_puzzle(puzzle)
-            print("Starting Puzzle 1A...")
+            # Start with cutscene the first time, then Puzzle 1A
+            if not self.game_app.has_played:
+                self.game_app.change_state(GameStateEnum.CUTSCENE)
+                print("Starting cutscene...")
+            else:
+                puzzle = Puzzle1AAttendance()
+                self.game_app.start_puzzle(puzzle)
+                print("Starting Puzzle 1A...")
         elif selected == "Instructions":
             print("Instructions: Use arrow keys to move, ESC to return to menu")
             print("Press SPACE for BeautifulSoup demo, L for LangChain demo")
