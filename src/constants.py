@@ -17,8 +17,8 @@ YELLOW = (255, 255, 0)
 
 # Font paths
 FONT_PATH = 'fonts/youmurdererbb_reg.ttf'
-FONT_SIZE_LARGE = 128
-FONT_SIZE_SMALL = 64
+FONT_SIZE_LARGE = 156
+FONT_SIZE_SMALL = 84
 
 # Game settings
 PLAYER_SPEED = 5
