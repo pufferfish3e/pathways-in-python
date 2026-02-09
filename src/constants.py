@@ -3,8 +3,8 @@
 from enum import Enum
 
 # Screen dimensions
-SCREEN_WIDTH = 800
-SCREEN_HEIGHT = 600
+SCREEN_WIDTH = 1200
+SCREEN_HEIGHT = 900
 FPS = 60
 
 # Colors
@@ -17,8 +17,8 @@ YELLOW = (255, 255, 0)
 
 # Font paths
 FONT_PATH = 'fonts/youmurdererbb_reg.ttf'
-FONT_SIZE_LARGE = 96
-FONT_SIZE_SMALL = 32
+FONT_SIZE_LARGE = 128
+FONT_SIZE_SMALL = 64
 
 # Game settings
 PLAYER_SPEED = 5
@@ -28,5 +28,6 @@ PLAYER_SIZE = 20
 class GameStateEnum(Enum):
     """Enumeration for different game states."""
     MENU = 1
-    GAME = 2
-    PAUSED = 3
+    CUTSCENE = 2
+    GAME = 3
+    PAUSED = 4

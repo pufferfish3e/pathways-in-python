@@ -13,6 +13,7 @@ class MenuState(BaseState):
         super().__init__(game_app)
         self.selected_menu_item = 0
         self.menu_items = ["Start Game", "Instructions", "Quit"]
+        self.menu_bg = pygame.image.load("assets/menu_background.png") 
         
         # Fonts
         self.font_large = pygame.font.Font(FONT_PATH, FONT_SIZE_LARGE)
@@ -34,7 +35,12 @@ class MenuState(BaseState):
         """Handle menu item selection."""
         selected = self.menu_items[self.selected_menu_item]
         if selected == "Start Game":
-            self.game_app.change_state(GameStateEnum.GAME)
+            # Show cutscene on first play, then go directly to game
+            if not self.game_app.has_played:
+                self.game_app.change_state(GameStateEnum.CUTSCENE)
+                self.game_app.has_played = True
+            else:
+                self.game_app.change_state(GameStateEnum.GAME)
             print("Starting game...")
         elif selected == "Instructions":
             print("Instructions: Use arrow keys to move, ESC to return to menu")
@@ -48,7 +54,8 @@ class MenuState(BaseState):
     
     def draw(self):
         """Draw the menu screen."""
-        self.screen.fill(BLACK)
+        bg = pygame.transform.scale(self.menu_bg, (SCREEN_WIDTH, SCREEN_HEIGHT))
+        self.screen.blit(bg, (0, 0))
         
         # Title
         title_text = self.font_large.render("Exit 0", True, WHITE)
@@ -57,14 +64,14 @@ class MenuState(BaseState):
         
         # Cover Image
         # (Placeholder rectangle for cover image)
-        cover_rect = pygame.Rect((self.width // 2 - 200, 150), (400, 300))
+        cover_rect = pygame.Rect((self.width // 2 - 350, 200), (700, 400))
         pygame.draw.rect(self.screen, BLUE, cover_rect)
         
         # Menu items in horizontal row
         total_items = len(self.menu_items)
-        spacing = 200  # Space between items
+        spacing = 300  # Space between items
         start_x = (self.width - (total_items - 1) * spacing) // 2
-        y_position = 300
+        y_position = 700
         
         for i, item in enumerate(self.menu_items):
             color = GREEN if i == self.selected_menu_item else WHITE

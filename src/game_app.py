@@ -3,7 +3,7 @@
 import pygame
 import sys
 from .constants import *
-from .states import MenuState, GameState
+from .states import MenuState, CutsceneState, GameState
 
 
 class GameApp:
@@ -20,9 +20,13 @@ class GameApp:
         self.running = True
         self.fps = FPS
         
+        # Track if player has played before (first time cutscene)
+        self.has_played = False
+        
         # Initialize states
         self.states = {
             GameStateEnum.MENU: MenuState(self),
+            GameStateEnum.CUTSCENE: CutsceneState(self),
             GameStateEnum.GAME: GameState(self),
         }
         
