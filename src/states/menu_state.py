@@ -62,14 +62,9 @@ class MenuState(BaseState):
         title_rect = title_text.get_rect(center=(self.width // 2, 100))
         self.screen.blit(title_text, title_rect)
         
-        # Cover Image
-        # (Placeholder rectangle for cover image)
-        cover_rect = pygame.Rect((self.width // 2 - 350, 200), (700, 400))
-        pygame.draw.rect(self.screen, BLUE, cover_rect)
-        
         # Menu items in horizontal row
         total_items = len(self.menu_items)
-        spacing = 300  # Space between items
+        spacing = 350  # Space between items
         start_x = (self.width - (total_items - 1) * spacing) // 2
         y_position = 700
         
