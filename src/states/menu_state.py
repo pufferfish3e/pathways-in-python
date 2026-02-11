@@ -3,7 +3,6 @@
 import pygame
 from .base_state import BaseState
 from ..constants import *
-from ..puzzles import Puzzle1AAttendance
 
 
 class MenuState(BaseState):
@@ -36,17 +35,12 @@ class MenuState(BaseState):
         """Handle menu item selection."""
         selected = self.menu_items[self.selected_menu_item]
         if selected == "Start Game":
-            # Start with cutscene the first time, then Puzzle 1A
-            if not self.game_app.has_played:
-                self.game_app.change_state(GameStateEnum.CUTSCENE)
-                print("Starting cutscene...")
-            else:
-                puzzle = Puzzle1AAttendance()
-                self.game_app.start_puzzle(puzzle)
-                print("Starting Puzzle 1A...")
+            # Go to level selection screen
+            self.game_app.change_state(GameStateEnum.LEVEL_SELECT)
+            print("Opening level selection...")
         elif selected == "Instructions":
-            print("Instructions: Use arrow keys to move, ESC to return to menu")
-            print("Press SPACE for BeautifulSoup demo, L for LangChain demo")
+            print("Instructions: Navigate level select with arrow keys, ENTER to play")
+            print("Complete levels to unlock new ones!")
         elif selected == "Quit":
             self.game_app.running = False
     
