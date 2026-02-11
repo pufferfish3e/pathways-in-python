@@ -6,6 +6,7 @@ import pygame
 import numpy as np
 from .base_state import BaseState
 from ..constants import *
+from ..puzzles import Puzzle1AAttendance
 
 
 class CutsceneState(BaseState):
@@ -24,6 +25,7 @@ class CutsceneState(BaseState):
         self.timer = 0
         self.duration = 40000
         self.skippable = True
+        self.ended = False
 
         # Placeholder layout (rectangles only)
         # Videos will occupy full screen (placeholders match full width/height)
@@ -111,7 +113,7 @@ class CutsceneState(BaseState):
     def skip_cutscene(self):
         """Skip the cutscene and go to game."""
         print("Cutscene skipped")
-        self.game_app.change_state(GameStateEnum.GAME)
+        self._end_cutscene()
     
     def update(self):
         """Update cutscene logic."""
@@ -119,7 +121,7 @@ class CutsceneState(BaseState):
 
         # Auto-advance after duration
         if self.timer >= self.duration:
-            self.game_app.change_state(GameStateEnum.GAME)
+            self._end_cutscene()
     
     def draw(self):
         """Draw the cutscene screen."""
@@ -315,6 +317,7 @@ class CutsceneState(BaseState):
     def enter(self):
         """Reset cutscene when entering."""
         self.timer = 0
+        self.ended = False
         print("Cutscene started")
     
     def exit(self):
@@ -322,3 +325,12 @@ class CutsceneState(BaseState):
         if self.cs1_clip:
             self.cs1_clip.close()
         print("Cutscene ended")
+
+    def _end_cutscene(self):
+        """Transition to the first puzzle after the cutscene."""
+        if self.ended:
+            return
+        self.ended = True
+        self.game_app.has_played = True
+        puzzle = Puzzle1AAttendance()
+        self.game_app.start_puzzle(puzzle)
