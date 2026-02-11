@@ -24,6 +24,8 @@ class SaveManager:
         self.unlocked_levels: Set[int] = {1}  # Level 1 always unlocked
         self.puzzles_solved: Dict[str, bool] = {}
         self.viewed_cutscenes: Set[str] = set()  # Track which cutscenes/intros have been played
+        self.player_character: str = "male"  # "male" or "female"
+        self.first_time_player: bool = True  # Track if first time playing
         
         # Load existing progress
         self.load_progress()
@@ -35,6 +37,9 @@ class SaveManager:
             self.completed_levels = set()
             self.unlocked_levels = {1}  # Only Level 1 unlocked
             self.puzzles_solved = {}
+            self.viewed_cutscenes = set()
+            self.player_character = "male"
+            self.first_time_player = True
             print("No save file found. Starting fresh.")
             return
         
@@ -45,6 +50,8 @@ class SaveManager:
                 self.unlocked_levels = set(data.get('unlocked_levels', [1]))
                 self.puzzles_solved = data.get('puzzles_solved', {})
                 self.viewed_cutscenes = set(data.get('viewed_cutscenes', []))
+                self.player_character = data.get('player_character', 'male')
+                self.first_time_player = data.get('first_time_player', True)
                 
                 # Ensure Level 1 is always unlocked
                 self.unlocked_levels.add(1)
@@ -54,6 +61,8 @@ class SaveManager:
             self.unlocked_levels = {1}
             self.puzzles_solved = {}
             self.viewed_cutscenes = set()
+            self.player_character = "male"
+            self.first_time_player = True
     
     def save_progress(self):
         """Save current progress to file."""
@@ -61,7 +70,9 @@ class SaveManager:
             'completed_levels': list(self.completed_levels),
             'unlocked_levels': list(self.unlocked_levels),
             'puzzles_solved': self.puzzles_solved,
-            'viewed_cutscenes': list(self.viewed_cutscenes)
+            'viewed_cutscenes': list(self.viewed_cutscenes),
+            'player_character': self.player_character,
+            'first_time_player': self.first_time_player
         }
         
         try:
@@ -150,6 +161,8 @@ class SaveManager:
         self.unlocked_levels = {1}
         self.puzzles_solved = {}
         self.viewed_cutscenes = set()
+        self.player_character = "male"
+        self.first_time_player = True
         self.save_progress()
         print("Progress reset! Only Level 1 is unlocked.")
     
@@ -172,3 +185,34 @@ class SaveManager:
             True if cutscene has been viewed
         """
         return cutscene_id in self.viewed_cutscenes
+    
+    def set_player_character(self, character: str):
+        """Set the player's character choice.
+        
+        Args:
+            character: "male" or "female"
+        """
+        if character in ["male", "female"]:
+            self.player_character = character
+            self.save_progress()
+    
+    def get_player_character(self) -> str:
+        """Get the player's character choice.
+        
+        Returns:
+            "male" or "female"
+        """
+        return self.player_character
+    
+    def mark_not_first_time(self):
+        """Mark that the player has played before (cutscene viewed)."""
+        self.first_time_player = False
+        self.save_progress()
+    
+    def is_first_time_player(self) -> bool:
+        """Check if this is the player's first time.
+        
+        Returns:
+            True if first time playing
+        """
+        return self.first_time_player

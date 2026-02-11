@@ -267,6 +267,7 @@ class PuzzleConsole:
         self.output_text = ""
         self.is_error = False
         self.is_success = False
+        self.last_output = ""  # Track last output for AI hint context
         self.font_mono = pygame.font.Font(None, FONT_SIZE_CONSOLE_OUTPUT)
         self.bg_color = (10, 20, 10)  # Deep green/black
         self.text_color = (0, 255, 0)  # Bright green
@@ -278,12 +279,14 @@ class PuzzleConsole:
         self.output_text = output
         self.is_error = is_error
         self.is_success = False
+        self.last_output = output  # Save for AI hint context
     
     def set_success(self, message: str):
         """Set a success message."""
         self.output_text = message
         self.is_error = False
         self.is_success = True
+        self.last_output = message  # Save for AI hint context
     
     def draw(self, screen: pygame.Surface):
         """Draw the console with CRT aesthetic."""
@@ -338,7 +341,7 @@ class PuzzleConsole:
 class GameRoomRenderer:
     """Renders a game room with grid layout."""
     
-    def __init__(self, x: int, y: int, width: int, height: int, room_name: str):
+    def __init__(self, x: int, y: int, width: int, height: int, room_name: str, player_character: str = "male"):
         """Initialize the room renderer.
         
         Args:
@@ -347,6 +350,7 @@ class GameRoomRenderer:
             width: Width of room
             height: Height of room
             room_name: Name of the room (e.g., "DETENTION HALL")
+            player_character: "male" or "female" for character sprite selection
         """
         self.x = x
         self.y = y
@@ -362,8 +366,9 @@ class GameRoomRenderer:
         self.npcs = []  # List of (x, y, name, direction) - x,y can be pixels now
         self.npc_radius = 15
         
-        # Load player sprites (default to MALE, can be configured)
-        self.player_sprites = self._load_player_sprites('MALE')
+        # Load player sprites based on character choice
+        gender = 'MALE' if player_character.lower() == 'male' else 'FEMALE'
+        self.player_sprites = self._load_player_sprites(gender)
         self.alex_sprites = self._load_alex_sprites()
         
         # Load room background based on room name
