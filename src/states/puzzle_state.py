@@ -4,7 +4,7 @@ import pygame
 from .base_state import BaseState
 from ..puzzle_ui import CodeEditor, PuzzleConsole, GameRoomRenderer, LockDisplay, SpeechBubble
 from ..constants import *
-from ..puzzles import Puzzle1AAttendance, Puzzle2ABookSorting, Puzzle2BCandleLighting, Puzzle2CBookshelf, Puzzle2DCardCatalog, Puzzle2EMasterArchive
+from ..puzzles import Puzzle1AAttendance, Puzzle2ABookSorting, Puzzle2BCandleLighting, Puzzle2CBookshelf, Puzzle2DCardCatalog, Puzzle2EMasterArchive, Puzzle3AElementCounter, Puzzle3BPHNeutralization, Puzzle3CMolecularWeight, Puzzle3DBioContainment
 
 
 class PuzzleState(BaseState):
@@ -26,7 +26,16 @@ class PuzzleState(BaseState):
         # Terminal components (positioned when shown)
         self.code_editor = CodeEditor(150, 200, 900, 400)
         self.console = PuzzleConsole(150, 610, 900, 250)
-        self.locks = LockDisplay(50, 30, 3)
+        # Determine number of locks based on level/room
+        num_locks = 3
+        if puzzle.puzzle_id.startswith("2"):
+            num_locks = 5
+        elif puzzle.puzzle_id.startswith("3"):
+            num_locks = 4
+        elif puzzle.puzzle_id.startswith("1"):
+            num_locks = 1
+            
+        self.locks = LockDisplay(50, 30, num_locks)
         self.speech_bubble = SpeechBubble(max_width=350)
         self.toast_message = None  # Toast notification system
         self.toast_timer = 0
@@ -46,6 +55,7 @@ class PuzzleState(BaseState):
         
         # State tracking
         self.puzzle_solved = False
+        self.puzzle_solved_timer = 0
         self.show_hint = False
         self.animation_timer = 0
         self.cursor_blink_time = 0
@@ -67,7 +77,12 @@ class PuzzleState(BaseState):
             "🕯️ Candelabra": "2B",
             "📖 Reading Table": "2C",
             "🗂️ Card Catalog": "2D",
-            "🚪 Master Archive": "2E"
+            "🚪 Master Archive": "2E",
+            # Level 3 Objects
+            "The Laser Microscope": "3A",
+            "The Alchemical Mixing Station": "3B",
+            "The Gas Control Valve": "3C",
+            "The Bio-Containment Tank": "3D"
         }
         
         # Track edited code per object
@@ -106,6 +121,8 @@ class PuzzleState(BaseState):
             self._setup_detention_room()
         elif self.puzzle.room == "LIBRARY":
             self._setup_library_room()
+        elif self.puzzle.room == "CHEMISTRY LAB":
+            self._setup_chemistry_lab()
         else:
             # Default setup
             self._setup_detention_room()
@@ -159,6 +176,34 @@ class PuzzleState(BaseState):
         # NPCs - Alex studying at table
         self.room_renderer.add_npc(1, 6, "Alex 🤖")
         # Set player starting position (now in pixels - center bottom of room)
+        self.room_renderer.set_player_pos(
+            self.room_renderer.width // 2,
+            self.room_renderer.height - 100
+        )
+    
+    def _setup_chemistry_lab(self):
+        """Setup the Chemistry Lab room layout."""
+        # Using exact names from _load_object_sprites to ensure images loading
+        
+        # 1. Microscope (Puzzle 3A)
+        self.room_renderer.add_object(1, 1, "The Laser Microscope", (200, 200, 200))
+        
+        # 2. Mixing Station (Puzzle 3B)
+        self.room_renderer.add_object(3, 1, "The Alchemical Mixing Station", (100, 200, 100))
+        
+        # 3. Gas Valve (Puzzle 3C)
+        self.room_renderer.add_object(4, 3, "The Gas Control Valve", (150, 50, 50))
+        
+        # 4. Bio-Containment Tank (Puzzle 3D)
+        self.room_renderer.add_object(0, 2, "The Bio-Containment Tank", (50, 200, 50))
+        
+        # Decorative objects
+        self.room_renderer.add_object(0, 0, "⚠️ Safety Chart", (200, 50, 50))
+
+        # NPCs - Alex
+        self.room_renderer.add_npc(2, 2, "Alex 🤖")
+        
+        # Set player starting position
         self.room_renderer.set_player_pos(
             self.room_renderer.width // 2,
             self.room_renderer.height - 100
@@ -312,9 +357,23 @@ class PuzzleState(BaseState):
         
         if result.success:
             self.puzzle_solved = True
-            self.puzzle.mark_solved()
+            # Set timer for 3 seconds (180 frames at 60fps)
+            self.puzzle_solved_timer = 180
+            
+            # Mark puzzle as solved in save manager
+            if self.current_puzzle_id:
+                self.game_app.save_manager.mark_puzzle_solved(self.current_puzzle_id)
+            
             self.console.set_success("✅ CORRECT! Puzzle solved!")
-            self.locks.unlock(0)  # Unlock first lock
+            
+            # Unlock the correct lock based on puzzle ID
+            # Map puzzle IDs to lock indices (0-based)
+            lock_map = {
+                "3A": 0, "3B": 1, "3C": 2, "3D": 3,
+                "2A": 0, "2B": 1, "2C": 2, "2D": 3, "2E": 4
+            }
+            lock_idx = lock_map.get(self.current_puzzle_id, 0)
+            self.locks.unlock(lock_idx)
         else:
             # Show error or expected output
             if result.error:
@@ -339,6 +398,29 @@ class PuzzleState(BaseState):
         
         if self.animation_timer > 60:
             self.animation_timer = 0
+            
+        # Handle puzzle solved timer (delay before closing terminal)
+        if self.puzzle_solved:
+            if self.puzzle_solved_timer > 0:
+                self.puzzle_solved_timer -= 1
+            else:
+                # Timer finished - reset state and close terminal
+                self.puzzle_solved = False
+                self.terminal_visible = False
+                self.focused_area = "room"
+                pygame.key.stop_text_input()
+                
+                # Check for level completion (all locks unlocked)
+                if all(self.locks.lock_states):
+                    # Level complete!
+                    self._show_toast("LEVEL COMPLETE! Returning to menu...")
+                    # Add a small delay then return to menu
+                    # For now, just print to console and implement transition logic later if needed
+                    print("Level Complete!")
+                    # Mark level as completed in save manager
+                    current_level = int(self.puzzle.puzzle_id[0])
+                    self.game_app.save_manager.complete_level(current_level)
+                    self.game_app.change_state(GameStateEnum.LEVEL_SELECT)
         
         # Handle player movement in room when room is focused
         if self.focused_area == "room":
@@ -498,7 +580,12 @@ class PuzzleState(BaseState):
             "🛒 Return Cart": "Books won't return to their shelves. There's an error in the sorting algorithm!",
             "📖 Reading Table": "The reading log won't update. Check the variable assignments!",
             "📋 Whiteboard": "The attendance system is stuck! It's not counting students correctly.",
-            "💻 Terminal": "The terminal won't execute commands. There's a syntax error somewhere!"
+            "💻 Terminal": "The terminal won't execute commands. There's a syntax error somewhere!",
+            # Level 3 Dialogues
+            "The Laser Microscope": "This microscope is stuck counting the first atom only. Logic error!",
+            "The Alchemical Mixing Station": "The pH levels aren't averaging correctly. It's dangerous to mix like this!",
+            "The Gas Control Valve": "The pressure calculation is off. We need to sum the molecular weights properly!",
+            "The Bio-Containment Tank": "DANGER! Bacteria levels are miscalculated. It's resetting instead of counting up!"
         }
         
         # Try exact match first
@@ -530,7 +617,11 @@ class PuzzleState(BaseState):
                 "2B": Puzzle2BCandleLighting,
                 "2C": Puzzle2CBookshelf,
                 "2D": Puzzle2DCardCatalog,
-                "2E": Puzzle2EMasterArchive
+                "2E": Puzzle2EMasterArchive,
+                "3A": Puzzle3AElementCounter,
+                "3B": Puzzle3BPHNeutralization,
+                "3C": Puzzle3CMolecularWeight,
+                "3D": Puzzle3DBioContainment
             }
             
             puzzle_class = puzzle_map.get(puzzle_id)

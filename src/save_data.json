@@ -1,15 +1,21 @@
 {
   "completed_levels": [
-    1
-  ],
-  "unlocked_levels": [
     1,
     2
   ],
+  "unlocked_levels": [
+    1,
+    2,
+    3
+  ],
   "puzzles_solved": {
-    "1A": true
+    "1A": true,
+    "3A": true,
+    "3D": true
   },
   "viewed_cutscenes": [
-    "level_2_intro"
+    "level_3_intro",
+    "level_2_intro",
+    "level_1_intro"
   ]
 }

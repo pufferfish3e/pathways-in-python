@@ -462,6 +462,21 @@ class GameRoomRenderer:
             except (pygame.error, FileNotFoundError) as e:
                 print(f"Warning: Could not load object sprite '{obj_name}': {e}")
         
+        # Chemistry Lab objects
+        chemistry_objects = [
+            ('The Laser Microscope', 'assets/Puzzles/Science (Chemistry) Lab/The Laser Microscope.png', (64, 64)),
+            ('The Alchemical Mixing Station', 'assets/Puzzles/Science (Chemistry) Lab/The Alchemical Mixing Station.png', (80, 80)),
+            ('The Gas Control Valve', 'assets/Puzzles/Science (Chemistry) Lab/The Gas Control Valve.png', (64, 64)),
+            ('The Bio-Containment Tank', 'assets/Puzzles/Science (Chemistry) Lab/The Bio-Containment Tank.png', (64, 80))
+        ]
+        
+        for obj_name, path, size in chemistry_objects:
+            try:
+                sprite = pygame.image.load(path)
+                sprites[obj_name] = pygame.transform.scale(sprite, size)
+            except (pygame.error, FileNotFoundError) as e:
+                print(f"Warning: Could not load object sprite '{obj_name}': {e}")
+        
         return sprites
     
     def add_object(self, grid_x: int, grid_y: int, name: str, color=(100, 100, 100)):
