@@ -1,10 +1,12 @@
 """Puzzle state for displaying and solving puzzles in-game."""
 
 import pygame
+import threading
 from .base_state import BaseState
 from ..puzzle_ui import CodeEditor, PuzzleConsole, GameRoomRenderer, LockDisplay, SpeechBubble
 from ..constants import *
 from ..puzzles import Puzzle1AAttendance, Puzzle2ABookSorting, Puzzle2BCandleLighting, Puzzle2CBookshelf, Puzzle2DCardCatalog, Puzzle2EMasterArchive
+from ..llm_integration import LLMPuzzleAssistant
 
 
 class PuzzleState(BaseState):
@@ -20,9 +22,12 @@ class PuzzleState(BaseState):
         super().__init__(game_app)
         self.puzzle = puzzle
         
+        # Get player character choice
+        player_character = game_app.save_manager.get_player_character()
+        
         # UI Components
         # Room takes full screen when terminal is hidden
-        self.room_renderer = GameRoomRenderer(0, 0, 1200, 900, puzzle.room)
+        self.room_renderer = GameRoomRenderer(0, 0, 1200, 900, puzzle.room, player_character)
         # Terminal components (positioned when shown)
         self.code_editor = CodeEditor(150, 200, 900, 400)
         self.console = PuzzleConsole(150, 610, 900, 250)
@@ -47,8 +52,35 @@ class PuzzleState(BaseState):
         # State tracking
         self.puzzle_solved = False
         self.show_hint = False
+        self.hint_text = ""  # Cached hint text
+        self.hint_loading = False  # Is hint being generated
+        self.hint_count = 0  # Number of hints requested for current puzzle
         self.animation_timer = 0
         self.cursor_blink_time = 0
+        
+        # Initialize LLM assistant for AI hints
+        self.llm_assistant = LLMPuzzleAssistant()
+        
+        # ============================================================================
+        # CUSTOMIZE AI HINT PROMPTS HERE
+        # ============================================================================
+        # Uncomment and modify to customize how Alex responds:
+        # 
+        # self.llm_assistant.set_hint_system_prompt(
+        #     "You are Alex, a [YOUR STYLE HERE] Python teaching assistant..."
+        # )
+        # 
+        # self.llm_assistant.set_hint_user_prompt_template(
+        #     \"\"\"[YOUR TEMPLATE HERE]
+        #     {context}
+        #     Provide a {hint_level} hint...
+        #     \"\"\"
+        # )
+        # 
+        # See examples_custom_prompts.py for more examples!
+        # ============================================================================
+        
+        self._initialize_ai_hints()
         
         # Terminal visibility and interaction
         self.terminal_visible = False
@@ -67,12 +99,30 @@ class PuzzleState(BaseState):
             "🕯️ Candelabra": "2B",
             "📖 Reading Table": "2C",
             "🗂️ Card Catalog": "2D",
-            "🚪 Master Archive": "2E"
+            "🚪 Master Archive": "2E",
+            "📋 Whiteboard": "1A",
+        }
+        
+        # Room puzzle definitions
+        self.room_puzzles = {
+            "LIBRARY": ["2A", "2B", "2C", "2D", "2E"],
+            "DETENTION HALL": ["1A"],  # Will expand when more puzzles added
         }
         
         # Track edited code per object
         self.object_code_states = {}  # {object_name: edited_code_string}
         self.current_puzzle_id = None
+        
+        # Multi-puzzle room flow tracking
+        self.solved_puzzles = set()  # Puzzles solved in current session
+        self.room_complete = False
+        self.exit_door_unlocked = False
+        self.show_completion_message = False
+        self.completion_timer = 0
+        self.completion_duration = 180  # 3 seconds
+        
+        # Load solved puzzles from save
+        self._load_room_progress()
         
         # Player movement tracking (pixel-based, fluid movement)
         self.player_speed = 3.0  # pixels per frame
@@ -88,6 +138,89 @@ class PuzzleState(BaseState):
         
         # Focus management
         self.focused_area = "room"  # "room" or "editor" (only editor when terminal visible)
+    
+    def _initialize_ai_hints(self):
+        """Initialize AI model for hints. Try Azure OpenAI first, then others."""
+        import os
+        
+        print("\n" + "="*50)
+        print("Initializing AI Hints System")
+        print("="*50)
+        
+        # Try Azure OpenAI first (user's setup)
+        endpoint = os.getenv("AZURE_OPENAI_ENDPOINT")
+        api_key = os.getenv("AZURE_OPENAI_API_KEY")
+        deployment = os.getenv("AZURE_OPENAI_DEPLOYMENT")
+        
+        print(f"Azure OpenAI Endpoint: {'SET' if endpoint else 'NOT SET'}")
+        print(f"Azure OpenAI API Key: {'SET' if api_key else 'NOT SET'}")
+        print(f"Azure OpenAI Deployment: {deployment if deployment else 'NOT SET'}")
+        
+        if all([endpoint, api_key, deployment]):
+            print("\n🔄 Attempting to initialize Azure OpenAI...")
+            try:
+                self.llm_assistant.setup_azure_openai()
+                print("✅ AI hints enabled with Azure OpenAI")
+                print("="*50 + "\n")
+                return
+            except Exception as e:
+                print(f"❌ Azure OpenAI initialization failed:")
+                print(f"   Error type: {type(e).__name__}")
+                print(f"   Error message: {e}")
+                import traceback
+                traceback.print_exc()
+        else:
+            print("⏭️  Skipping Azure OpenAI (credentials not complete)")
+        
+        # Try to initialize Grok (xAI)
+        if os.getenv("XAI_API_KEY"):
+            print("\n🔄 Attempting to initialize Grok (xAI)...")
+            try:
+                self.llm_assistant.setup_grok()
+                print("✅ AI hints enabled with Grok")
+                print("="*50 + "\n")
+                return
+            except Exception as e:
+                print(f"❌ Grok initialization failed: {e}")
+        
+        # Fallback to Groq (free, fast)
+        if os.getenv("GROQ_API_KEY"):
+            print("\n🔄 Attempting to initialize Groq...")
+            try:
+                self.llm_assistant.setup_groq()
+                print("✅ AI hints enabled with Groq")
+                print("="*50 + "\n")
+                return
+            except Exception as e:
+                print(f"❌ Groq initialization failed: {e}")
+        
+        # Fallback to OpenAI
+        if os.getenv("OPENAI_API_KEY"):
+            print("\n🔄 Attempting to initialize OpenAI...")
+            try:
+                self.llm_assistant.setup_openai()
+                print("✅ AI hints enabled with OpenAI")
+                print("="*50 + "\n")
+                return
+            except Exception as e:
+                print(f"❌ OpenAI initialization failed: {e}")
+        
+        print("\n⚠️  No AI providers configured successfully.")
+        print("ℹ️  Hints will use static fallbacks.")
+        print("ℹ️  Set AZURE_OPENAI_* vars to enable AI hints.")
+        print("="*50 + "\n")
+    
+    def _load_room_progress(self):
+        """Load puzzle completion progress for current room from save."""
+        required_puzzles = self.room_puzzles.get(self.puzzle.room, [])
+        
+        for puzzle_id in required_puzzles:
+            if self.game_app.save_manager.is_puzzle_solved(puzzle_id):
+                self.solved_puzzles.add(puzzle_id)
+        
+        # Update locks based on loaded progress
+        self._update_locks()
+        self._check_room_completion()
     
     def _load_ui_asset(self, filename: str, size: tuple = None):
         """Load UI asset image."""
@@ -254,7 +387,20 @@ class PuzzleState(BaseState):
                 if self.focused_area == "room":
                     self._handle_interaction()
             elif event.key == pygame.K_h:
-                self.show_hint = not self.show_hint
+                # Only allow hints for puzzle objects (not decorative objects)
+                if self.current_puzzle_id:
+                    if self.show_hint:
+                        # Toggle off
+                        self.show_hint = False
+                        self.hint_text = ""
+                    else:
+                        # Toggle on and generate hint
+                        self.show_hint = True
+                        self.hint_count += 1  # Increment hint counter
+                        self._generate_ai_hint()
+                else:
+                    # No puzzle loaded - show toast
+                    self._show_toast("No puzzle loaded. Interact with a puzzle object first!")
             elif event.key == pygame.K_b:
                 # Test speech bubble (with auto-hide after 3 seconds)
                 self.speech_bubble.show_message(
@@ -304,6 +450,11 @@ class PuzzleState(BaseState):
             self.console.set_output("❌ Error: No code to submit!", is_error=True)
             return
         
+        # Only allow submission if we have a current puzzle
+        if not self.current_puzzle_id:
+            self.console.set_output("❌ Error: No puzzle selected!", is_error=True)
+            return
+        
         # Record attempt
         self.puzzle.record_attempt()
         
@@ -311,10 +462,16 @@ class PuzzleState(BaseState):
         result = self.puzzle.execute_code(edited_code)
         
         if result.success:
+            # Mark puzzle as solved
             self.puzzle_solved = True
             self.puzzle.mark_solved()
             self.console.set_success("✅ CORRECT! Puzzle solved!")
-            self.locks.unlock(0)  # Unlock first lock
+            
+            # Track this puzzle as solved
+            if self.current_puzzle_id and self.current_puzzle_id not in self.solved_puzzles:
+                self.solved_puzzles.add(self.current_puzzle_id)
+                self.game_app.save_manager.mark_puzzle_solved(self.current_puzzle_id)
+                self._on_puzzle_solved(self.current_puzzle_id)
         else:
             # Show error or expected output
             if result.error:
@@ -358,6 +515,13 @@ class PuzzleState(BaseState):
             self.toast_timer -= 1
             if self.toast_timer <= 0:
                 self.toast_message = None
+        
+        # Update completion message
+        if self.show_completion_message:
+            self.completion_timer += 1
+            if self.completion_timer >= self.completion_duration:
+                self.show_completion_message = False
+                self.completion_timer = 0
         
         # Check for nearby interactable objects
         self._check_nearby_objects()
@@ -459,14 +623,40 @@ class PuzzleState(BaseState):
                 break
     
     def _handle_interaction(self):
-        """Handle E key interaction - toggle terminal."""
+        """Handle E key interaction - toggle terminal or exit room."""
         if not self.terminal_visible:
-            # Open terminal
+            # Check if interacting with exit door
+            if self.current_interactable and ("door" in self.current_interactable.lower() or "archive" in self.current_interactable.lower()):
+                if self.exit_door_unlocked:
+                    # Exit to level select
+                    self._exit_room()
+                    return
+                else:
+                    # Door is locked
+                    required = self.room_puzzles.get(self.puzzle.room, [])
+                    remaining = len(required) - len(self.solved_puzzles)
+                    self.speech_bubble.show_message(
+                        f"The door is locked! Complete {remaining} more puzzle(s) to unlock it.",
+                        typewriter=True,
+                        auto_hide_frames=180
+                    )
+                    return
+            
+            # Open terminal for puzzles
             self.terminal_visible = True
             self.focused_area = "editor"
             pygame.key.start_text_input()  # Enable text input for code editing
             
             if self.current_interactable:
+                # Check if already solved
+                puzzle_id = self.object_puzzle_map.get(self.current_interactable)
+                if puzzle_id and puzzle_id in self.solved_puzzles:
+                    self.speech_bubble.show_message(
+                        f"You've already solved this puzzle! ✅",
+                        typewriter=True,
+                        auto_hide_frames=120
+                    )
+                
                 # Load code for this object
                 self._load_object_code(self.current_interactable)
                 self._show_toast(f"Editing: {self.current_interactable}")
@@ -488,6 +678,18 @@ class PuzzleState(BaseState):
             self.terminal_visible = False
             self.focused_area = "room"
             pygame.key.stop_text_input()  # Disable text input to prevent movement issues
+    
+    def _exit_room(self):
+        """Exit the completed room and return to level select."""
+        # Mark level as complete if this was the last room
+        level_num = int(self.puzzle.puzzle_id[0]) if self.puzzle.puzzle_id else 1
+        self.game_app.save_manager.complete_level(level_num)
+        
+        # Show completion message
+        print(f"Level {level_num} complete! Returning to level select...")
+        
+        # Return to level select
+        self.game_app.change_state(GameStateEnum.LEVEL_SELECT)
     
     def _get_object_dialogue(self, object_name: str) -> str:
         """Get Alex's dialogue for a specific object."""
@@ -538,13 +740,16 @@ class PuzzleState(BaseState):
                 temp_puzzle = puzzle_class()
                 self.code_editor.set_code(temp_puzzle.get_buggy_code())
                 self.current_puzzle_id = puzzle_id
+                self.hint_count = 0  # Reset hint counter for new puzzle
             else:
                 self.code_editor.set_code("# Puzzle not found")
                 self.current_puzzle_id = None
+                self.hint_count = 0
         else:
             # No puzzle mapped to this object
             self.code_editor.set_code("# No puzzle for this object yet")
             self.current_puzzle_id = None
+            self.hint_count = 0
     
     def _update_terminal_fade(self):
         """Update terminal fade in/out effect."""
@@ -557,6 +762,112 @@ class PuzzleState(BaseState):
         """Show a toast notification."""
         self.toast_message = message
         self.toast_timer = self.toast_duration
+    
+    def _generate_ai_hint(self):
+        """Generate an AI-powered hint in background thread."""
+        if self.hint_loading:
+            return  # Already generating
+        
+        if not self.llm_assistant.llm:
+            # No AI available, use static fallback
+            self.hint_text = self.puzzle.get_alex_hint()
+            return
+        
+        # Start loading
+        self.hint_loading = True
+        self.hint_text = "🤔 Alex is thinking..."
+        
+        # Generate hint in background thread
+        def generate_hint_async():
+            try:
+                # Get current code and error context
+                current_code = self.code_editor.get_edited_code()
+                buggy_code = self.puzzle.get_buggy_code()
+                
+                # Get last error if available
+                last_error = None
+                if hasattr(self.console, 'last_output') and self.console.last_output:
+                    last_error = self.console.last_output
+                
+                # Generate AI hint
+                hint = self.llm_assistant.generate_hint(
+                    puzzle_code=buggy_code,
+                    error_message=last_error,
+                    player_attempt=current_code,
+                    puzzle_title=self.puzzle.title,
+                    attempts=self.puzzle.attempts,
+                    hint_count=self.hint_count
+                )
+                
+                self.hint_text = hint
+            except Exception as e:
+                print(f"Error generating AI hint: {e}")
+                # Fallback to static hint
+                self.hint_text = self.puzzle.get_alex_hint()
+            finally:
+                self.hint_loading = False
+        
+        # Start thread
+        thread = threading.Thread(target=generate_hint_async, daemon=True)
+        thread.start()
+    
+    def _on_puzzle_solved(self, puzzle_id: str):
+        """Handle puzzle completion."""
+        # Update locks
+        self._update_locks()
+        
+        # Show progress
+        required = self.room_puzzles.get(self.puzzle.room, [])
+        completed = len(self.solved_puzzles)
+        total = len(required)
+        self._show_toast(f"Puzzle {puzzle_id} complete! ({completed}/{total})")
+        
+        # Check if room is complete
+        self._check_room_completion()
+    
+    def _update_locks(self):
+        """Update lock display based on puzzles solved."""
+        required = self.room_puzzles.get(self.puzzle.room, [])
+        if not required:
+            return
+        
+        completed = len(self.solved_puzzles)
+        total_locks = 3
+        
+        # Unlock locks proportionally
+        locks_to_unlock = int((completed / len(required)) * total_locks)
+        
+        for i in range(locks_to_unlock):
+            self.locks.unlock(i)
+    
+    def _check_room_completion(self):
+        """Check if all puzzles in room are solved."""
+        required = set(self.room_puzzles.get(self.puzzle.room, []))
+        
+        if required and self.solved_puzzles >= required:
+            if not self.room_complete:
+                self.room_complete = True
+                self.exit_door_unlocked = True
+                self.show_completion_message = True
+                self.completion_timer = 0
+                
+                # Update exit door visuals
+                self._unlock_exit_door()
+                
+                # Show completion speech
+                self.speech_bubble.show_message(
+                    "Amazing work! You've solved all the puzzles. The exit door is now unlocked!",
+                    typewriter=True,
+                    auto_hide_frames=240
+                )
+    
+    def _unlock_exit_door(self):
+        """Unlock the exit door object."""
+        # Find exit door object and mark it as unlocked
+        for i, (grid_x, grid_y, name, color) in enumerate(self.room_renderer.room_objects):
+            if "door" in name.lower() or "archive" in name.lower():
+                # Change color to indicate unlocked (green)
+                self.room_renderer.room_objects[i] = (grid_x, grid_y, f"🔓 {name[2:]}", (100, 255, 100))
     
     def _draw_speech_bubble(self):
         """Draw speech bubble - above Alex when exploring, top left when terminal is open."""
@@ -640,9 +951,15 @@ class PuzzleState(BaseState):
             instructions = [
                 "WASD/Arrows: Move | E: Interact | ESC: Exit",
             ]
-        else:
+        elif self.current_puzzle_id:
+            # Puzzle loaded - show all options
             instructions = [
                 "Type to edit | ENTER: Submit | H: Hint | E: Close | ESC: Exit",
+            ]
+        else:
+            # Terminal open but no puzzle (shouldn't happen often)
+            instructions = [
+                "E: Close terminal | ESC: Exit",
             ]
         
         for i, instruction in enumerate(instructions):
@@ -722,9 +1039,16 @@ class PuzzleState(BaseState):
         if self.terminal_alpha > 0:
             self._draw_terminal()
         
+        # Draw locks (always visible)
+        self.locks.draw(self.screen)
+        
         # Draw toast notification
         if self.toast_message:
             self._draw_toast()
+        
+        # Draw completion message
+        if self.show_completion_message:
+            self._draw_completion_message()
         
         # Draw exit confirmation dialog
         if self.show_exit_confirm:
@@ -740,13 +1064,24 @@ class PuzzleState(BaseState):
         # Instructions at bottom
         self._draw_instructions()
         
-        # Hint if requested
-        if self.show_hint:
-            hint_text = self.puzzle.get_alex_hint()
-            hint_surface = self.font_small.render(hint_text, True, YELLOW)
-            pygame.draw.rect(self.screen, (30, 30, 30), (20, self.height - 60, self.width - 40, 50))
-            pygame.draw.rect(self.screen, YELLOW, (20, self.height - 60, self.width - 40, 50), 2)
-            self.screen.blit(hint_surface, (30, self.height - 50))
+        # Hint if requested (only show for puzzles)
+        if self.show_hint and self.current_puzzle_id:
+            # Use cached hint text
+            hint_text = self.hint_text if self.hint_text else "Press H for a hint!"
+            
+            # Support multi-line hints
+            hint_lines = hint_text.split('\n')
+            hint_height = 30 + (len(hint_lines) * 25)
+            
+            # Draw hint box
+            hint_box_y = self.height - hint_height - 10
+            pygame.draw.rect(self.screen, (30, 30, 30), (20, hint_box_y, self.width - 40, hint_height))
+            pygame.draw.rect(self.screen, YELLOW, (20, hint_box_y, self.width - 40, hint_height), 2)
+            
+            # Draw each line
+            for i, line in enumerate(hint_lines):
+                hint_surface = self.font_small.render(line, True, YELLOW)
+                self.screen.blit(hint_surface, (30, hint_box_y + 10 + (i * 25)))
         
         # Success message
         if self.puzzle_solved:
@@ -843,3 +1178,22 @@ class PuzzleState(BaseState):
         toast_text.set_alpha(alpha)
         text_rect = toast_text.get_rect(center=(self.width // 2, toast_y + toast_height // 2))
         self.screen.blit(toast_text, text_rect)
+    
+    def _draw_completion_message(self):
+        """Draw room completion celebration message."""
+        # Create large celebration overlay
+        overlay = pygame.Surface((self.width, self.height), pygame.SRCALPHA)
+        overlay.fill((0, 0, 0, 150))
+        self.screen.blit(overlay, (0, 0))
+        
+        # Celebration text
+        celebration_font = pygame.font.Font(FONT_PATH, 64)
+        text = celebration_font.render("🎉 ROOM COMPLETE! 🎉", True, (255, 215, 0))
+        text_rect = text.get_rect(center=(self.width // 2, self.height // 2 - 50))
+        self.screen.blit(text, text_rect)
+        
+        # Subtitle
+        subtitle_font = pygame.font.Font(FONT_UI_PATH, 28)
+        subtitle = subtitle_font.render("Exit door unlocked! Press E to continue.", True, WHITE)
+        subtitle_rect = subtitle.get_rect(center=(self.width // 2, self.height // 2 + 50))
+        self.screen.blit(subtitle, subtitle_rect)

@@ -2,7 +2,8 @@
 
 import sys
 from io import StringIO
-from .base_puzzle import BasePuzzle, PuzzleResult
+from .base_puzzle import BasePuzzle, PuzzleResult 
+from .code_executor import execute_code_safely
 
 
 class Puzzle2DCardCatalog(BasePuzzle):
@@ -75,25 +76,12 @@ Why this matters:
         Returns:
             Tuple of (output, error_message)
         """
-        try:
-            # Capture output
-            captured_output = StringIO()
-            original_stdout = sys.stdout
-            sys.stdout = captured_output
-            
-            # Execute the code
-            namespace = {}
-            exec(code, namespace)
-            
-            # Restore stdout
-            sys.stdout = original_stdout
-            output = captured_output.getvalue()
-            
-            return output, None
+        # Use safe executor with timeout protection
+        result = execute_code_safely(code, timeout=3)
         
-        except Exception as e:
-            sys.stdout = original_stdout
-            return "", f"Runtime Error: {str(e)}"
+        if result.error:
+            return "", result.error
+        return result.output, None
     
     def execute_code(self, code: str) -> PuzzleResult:
         """Execute the code and return result."""

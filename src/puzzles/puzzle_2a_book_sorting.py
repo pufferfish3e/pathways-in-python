@@ -3,6 +3,7 @@
 import sys
 from io import StringIO
 from .base_puzzle import BasePuzzle, PuzzleResult
+from .code_executor import execute_code_safely
 
 
 class Puzzle2ABookSorting(BasePuzzle):
@@ -74,34 +75,12 @@ Why this matters:
         Returns:
             Tuple of (output, error_message)
         """
-        try:
-            # Capture output
-            captured_output = StringIO()
-            original_stdout = sys.stdout
-            sys.stdout = captured_output
-            
-            # Execute with a timeout simulation (limit iterations)
-            # We'll detect infinite loops by checking if it takes too many iterations
-            namespace = {'__builtins__': __builtins__}
-            
-            # Add a simple safeguard against infinite loops
-            # by limiting while loop iterations
-            exec_globals = {}
-            exec(code, exec_globals)
-            
-            # Restore stdout
-            sys.stdout = original_stdout
-            output = captured_output.getvalue()
-            
-            return output, None
+        # Use safe executor with timeout protection
+        result = execute_code_safely(code, timeout=3)
         
-        except Exception as e:
-            sys.stdout = original_stdout
-            error_msg = str(e)
-            # Detect likely infinite loop (timeout would happen in real scenario)
-            if "books_sorted" in code and "+= 1" not in code and "books_sorted = books_sorted + 1" not in code:
-                return "", "Infinite Loop Detected: The loop never ends because books_sorted doesn't increment!"
-            return "", f"Runtime Error: {error_msg}"
+        if result.error:
+            return "", result.error
+        return result.output, None
     
     def execute_code(self, code: str) -> PuzzleResult:
         """Execute the code and return result."""
