@@ -1,0 +1,15 @@
+{
+  "completed_levels": [
+    1
+  ],
+  "unlocked_levels": [
+    1,
+    2
+  ],
+  "puzzles_solved": {
+    "1A": true
+  },
+  "viewed_cutscenes": [
+    "level_2_intro"
+  ]
+}

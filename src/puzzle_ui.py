@@ -355,15 +355,114 @@ class GameRoomRenderer:
         self.room_name = room_name
         self.grid_size = 64
         self.room_objects = []  # List of (x, y, name, color)
-        self.player_pos = (width // 2, height // 2)
-        self.npcs = []  # List of (x, y, name)
+        self.player_pos = (width // 2, height // 2)  # Now in pixels, not grid
+        self.player_radius = 12
+        self.player_direction = 'front'  # front, left, right
+        self.player_walk_frame = 0  # Animation frame
+        self.npcs = []  # List of (x, y, name, direction) - x,y can be pixels now
+        self.npc_radius = 15
         
-        # Load detention room background image
+        # Load player sprites (default to MALE, can be configured)
+        self.player_sprites = self._load_player_sprites('MALE')
+        self.alex_sprites = self._load_alex_sprites()
+        
+        # Load room background based on room name
+        self.bg_image = self._load_room_background(room_name)
+        
+        # Load object sprites
+        self.object_sprites = self._load_object_sprites()
+    
+    def _load_player_sprites(self, gender='MALE'):
+        """Load player sprite images."""
+        sprites = {
+            'front': None,
+            'left': [],
+            'right': []
+        }
+        
+        base_path = f'assets/Character/Player/{gender}'
+        
         try:
-            self.bg_image = pygame.image.load('assets/detention_room.png')
-            self.bg_image = pygame.transform.scale(self.bg_image, (self.width, self.height))
-        except (pygame.error, FileNotFoundError):
-            self.bg_image = None
+            # Load front sprite
+            sprites['front'] = pygame.image.load(f'{base_path}/front.png')
+            sprites['front'] = pygame.transform.scale(sprites['front'], (32, 32))
+            
+            # Load walking animations
+            for i in range(1, 5):
+                left = pygame.image.load(f'{base_path}/left{i}.png')
+                sprites['left'].append(pygame.transform.scale(left, (32, 32)))
+                
+                right = pygame.image.load(f'{base_path}/right{i}.png')
+                sprites['right'].append(pygame.transform.scale(right, (32, 32)))
+        except (pygame.error, FileNotFoundError) as e:
+            print(f"Warning: Could not load player sprites: {e}")
+        
+        return sprites
+    
+    def _load_alex_sprites(self):
+        """Load Alex (LLM) sprite images."""
+        sprites = {
+            'front': None,
+            'left': None,
+            'right': None
+        }
+        
+        base_path = 'assets/Character/LLM'
+        
+        try:
+            sprites['front'] = pygame.image.load(f'{base_path}/LLM FRIEND CHARACTER.png')
+            sprites['front'] = pygame.transform.scale(sprites['front'], (32, 32))
+            
+            sprites['left'] = pygame.image.load(f'{base_path}/LLM FRIEND CHARACTER (LEFT).png')
+            sprites['left'] = pygame.transform.scale(sprites['left'], (32, 32))
+            
+            sprites['right'] = pygame.image.load(f'{base_path}/LLM FRIEND CHARACTER (RIGHT).png')
+            sprites['right'] = pygame.transform.scale(sprites['right'], (32, 32))
+        except (pygame.error, FileNotFoundError) as e:
+            print(f"Warning: Could not load Alex sprites: {e}")
+        
+        return sprites
+    
+    def _load_room_background(self, room_name: str):
+        """Load background image based on room name."""
+        bg_map = {
+            'LIBRARY': 'assets/floor/library floor.png',
+            'DETENTION HALL': 'assets/floor/detention hall.png',
+            'COMPUTER LAB': 'assets/floor/Computer Lab.png',
+            'MUSIC ROOM': 'assets/floor/Music Room.png',
+            'CHEMISTRY LAB': 'assets/floor/The Science (Chemistry) Lab.png'
+        }
+        
+        bg_path = bg_map.get(room_name)
+        if bg_path:
+            try:
+                bg_image = pygame.image.load(bg_path)
+                return pygame.transform.scale(bg_image, (self.width, self.height))
+            except (pygame.error, FileNotFoundError) as e:
+                print(f"Warning: Could not load room background '{bg_path}': {e}")
+        
+        return None
+    
+    def _load_object_sprites(self):
+        """Load object sprites for rooms."""
+        sprites = {}
+        
+        # Library objects
+        library_objects = [
+            ('📚 Bookshelf', 'assets/Puzzles/Library/enchanted bookshelf.png', (64, 80)),
+            ('🗂️ Card Catalog', 'assets/Puzzles/Library/The Card Catalog Cabinet.png', (64, 64)),
+            ('📖 Podium', 'assets/Puzzles/Library/The Head Librarian\'s Podium.png', (64, 64)),
+            ('🛒 Return Cart', 'assets/Puzzles/Library/The Return Cart.png', (64, 64))
+        ]
+        
+        for obj_name, path, size in library_objects:
+            try:
+                sprite = pygame.image.load(path)
+                sprites[obj_name] = pygame.transform.scale(sprite, size)
+            except (pygame.error, FileNotFoundError) as e:
+                print(f"Warning: Could not load object sprite '{obj_name}': {e}")
+        
+        return sprites
     
     def add_object(self, grid_x: int, grid_y: int, name: str, color=(100, 100, 100)):
         """Add an object to the room.
@@ -376,13 +475,70 @@ class GameRoomRenderer:
         """
         self.room_objects.append((grid_x, grid_y, name, color))
     
-    def set_player_pos(self, grid_x: int, grid_y: int):
-        """Set player position."""
-        self.player_pos = (grid_x, grid_y)
+    def set_player_pos(self, x: float, y: float, direction: str = None):
+        """Set player position in pixels (relative to room).
+        
+        Args:
+            x: X position in pixels
+            y: Y position in pixels
+            direction: Direction facing ('front', 'left', 'right'), or None to keep current
+        """
+        old_x, old_y = self.player_pos
+        self.player_pos = (x, y)
+        
+        # Auto-determine direction based on movement
+        if direction:
+            self.player_direction = direction
+        else:
+            dx = x - old_x
+            dy = y - old_y
+            
+            if abs(dx) > abs(dy) and abs(dx) > 0.5:
+                self.player_direction = 'right' if dx > 0 else 'left'
+                # Increment walk frame for animation
+                self.player_walk_frame += 0.2
+            elif abs(dx) < 0.1 and abs(dy) < 0.1:
+                # Not moving, face front
+                self.player_direction = 'front'
+                self.player_walk_frame = 0
     
-    def add_npc(self, grid_x: int, grid_y: int, name: str):
-        """Add an NPC to the room."""
-        self.npcs.append((grid_x, grid_y, name))
+    def add_npc(self, x: float, y: float, name: str, is_grid: bool = True):
+        """Add an NPC to the room.
+        
+        Args:
+            x: X position (grid or pixel based on is_grid)
+            y: Y position (grid or pixel based on is_grid)
+            name: NPC name
+            is_grid: If True, x/y are grid coords; if False, x/y are pixels
+        """
+        if is_grid:
+            # Convert grid to pixel coordinates (center of grid cell)
+            px = x * self.grid_size + self.grid_size // 2
+            py = y * self.grid_size + self.grid_size // 2
+            self.npcs.append((px, py, name, 'front'))  # Add direction
+        else:
+            self.npcs.append((x, y, name, 'front'))  # Add direction
+    
+    def update_npc_pos(self, npc_index: int, x: float, y: float, direction: str = None):
+        """Update NPC position by index (in pixels).
+        
+        Args:
+            npc_index: Index of NPC to update
+            x: New x position in pixels
+            y: New y position in pixels
+            direction: New direction ('front', 'left', 'right'), or None to keep current
+        """
+        if 0 <= npc_index < len(self.npcs):
+            old_x, old_y, name, old_dir = self.npcs[npc_index]
+            new_dir = direction if direction else old_dir
+            
+            # Auto-determine direction based on movement if not specified
+            if direction is None:
+                dx = x - old_x
+                if abs(dx) > 0.5:
+                    new_dir = 'right' if dx > 0 else 'left'
+            
+            self.npcs[npc_index] = (x, y, name, new_dir)
     
     def draw(self, screen: pygame.Surface):
         """Draw the room."""
@@ -408,40 +564,84 @@ class GameRoomRenderer:
         title = font.render(self.room_name, True, (100, 150, 255))
         screen.blit(title, (self.x + 10, self.y + 10))
         
-        # Draw objects as rectangles (always visible)
+        # Draw objects as rectangles or sprites
         for grid_x, grid_y, name, color in self.room_objects:
             px = self.x + grid_x * self.grid_size
             py = self.y + grid_y * self.grid_size
             
-            # Draw filled rectangle for object
-            pygame.draw.rect(screen, color, (px + 2, py + 2, self.grid_size - 4, self.grid_size - 4))
-            # Draw border
-            pygame.draw.rect(screen, (200, 200, 200), (px + 2, py + 2, self.grid_size - 4, self.grid_size - 4), 2)
+            # Try to draw sprite first
+            sprite_drawn = False
+            if name in self.object_sprites:
+                sprite = self.object_sprites[name]
+                sprite_rect = sprite.get_rect(topleft=(px + 2, py + 2))
+                screen.blit(sprite, sprite_rect)
+                sprite_drawn = True
+            else:
+                # Check for partial name match (e.g., "📚 Bookshelf" matches any bookshelf)
+                for sprite_name, sprite in self.object_sprites.items():
+                    if sprite_name in name or any(word in name for word in sprite_name.split()):
+                        sprite_rect = sprite.get_rect(topleft=(px + 2, py + 2))
+                        screen.blit(sprite, sprite_rect)
+                        sprite_drawn = True
+                        break
             
-            # Label
-            label_font = pygame.font.Font(None, FONT_SIZE_ROOM_OBJECT)
-            label = label_font.render(name, True, (255, 255, 255))
-            # Draw label with shadow for better visibility
-            screen.blit(label, (px + 6, py + 6))
+            # Fallback to colored rectangle
+            if not sprite_drawn:
+                # Draw filled rectangle for object
+                pygame.draw.rect(screen, color, (px + 2, py + 2, self.grid_size - 4, self.grid_size - 4))
+                # Draw border
+                pygame.draw.rect(screen, (200, 200, 200), (px + 2, py + 2, self.grid_size - 4, self.grid_size - 4), 2)
+            
+            # Labels removed - objects shown by sprites only
         
-        # Draw NPCs (always visible)
-        for grid_x, grid_y, name in self.npcs:
-            px = self.x + grid_x * self.grid_size
-            py = self.y + grid_y * self.grid_size
-            pygame.draw.circle(screen, (150, 200, 150), (px + self.grid_size // 2, py + self.grid_size // 2), 15)
-            # Border
-            pygame.draw.circle(screen, (200, 200, 200), (px + self.grid_size // 2, py + self.grid_size // 2), 15, 2)
-            label_font = pygame.font.Font(None, FONT_SIZE_ROOM_NPC)
-            label = label_font.render(name, True, (255, 255, 255))
-            screen.blit(label, (px + 5, py + self.grid_size - 20))
+        # Draw NPCs (always visible) - now using pixel coordinates with sprites
+        for npc_x, npc_y, name, direction in self.npcs:
+            px = self.x + npc_x
+            py = self.y + npc_y
+            
+            # Try to draw Alex sprite
+            sprite_drawn = False
+            if 'Alex' in name and self.alex_sprites.get(direction):
+                sprite = self.alex_sprites[direction]
+                sprite_rect = sprite.get_rect(center=(int(px), int(py)))
+                screen.blit(sprite, sprite_rect)
+                sprite_drawn = True
+            
+            # Fallback to circle if no sprite
+            if not sprite_drawn:
+                pygame.draw.circle(screen, (150, 200, 150), (int(px), int(py)), self.npc_radius)
+                pygame.draw.circle(screen, (200, 200, 200), (int(px), int(py)), self.npc_radius, 2)
+            
+            # Draw name label below sprite (removed - only sprite shown)
+            # label_font = pygame.font.Font(None, FONT_SIZE_ROOM_NPC)
+            # label = label_font.render(name, True, (255, 255, 255))
+            # screen.blit(label, (int(px) - 25, int(py) + 20))
         
-        # Draw player (always visible)
+        # Draw player (always visible) - now using pixel coordinates with sprites
         if self.player_pos:
-            px = self.x + self.player_pos[0] * self.grid_size
-            py = self.y + self.player_pos[1] * self.grid_size
-            pygame.draw.circle(screen, (100, 255, 100), (px + self.grid_size // 2, py + self.grid_size // 2), 12)
-            # Border
-            pygame.draw.circle(screen, (255, 255, 255), (px + self.grid_size // 2, py + self.grid_size // 2), 12, 2)
+            px = self.x + self.player_pos[0]
+            py = self.y + self.player_pos[1]
+            
+            # Try to draw player sprite
+            sprite_drawn = False
+            if self.player_direction == 'front' and self.player_sprites.get('front'):
+                sprite = self.player_sprites['front']
+                sprite_rect = sprite.get_rect(center=(int(px), int(py)))
+                screen.blit(sprite, sprite_rect)
+                sprite_drawn = True
+            elif self.player_direction in ['left', 'right']:
+                walk_sprites = self.player_sprites.get(self.player_direction, [])
+                if walk_sprites:
+                    frame_index = int(self.player_walk_frame) % len(walk_sprites)
+                    sprite = walk_sprites[frame_index]
+                    sprite_rect = sprite.get_rect(center=(int(px), int(py)))
+                    screen.blit(sprite, sprite_rect)
+                    sprite_drawn = True
+            
+            # Fallback to circle if no sprite loaded
+            if not sprite_drawn:
+                pygame.draw.circle(screen, (100, 255, 100), (int(px), int(py)), self.player_radius)
+                pygame.draw.circle(screen, (255, 255, 255), (int(px), int(py)), self.player_radius, 2)
 
 
 class LockDisplay:
@@ -480,3 +680,179 @@ class LockDisplay:
             text = font.render(f"{i+1}", True, color)
             pygame.draw.circle(screen, color, (x, y), 15, 2 if not self.lock_states[i] else 0)
             screen.blit(text, (x - 5, y - 8))
+
+
+class SpeechBubble:
+    """Speech bubble for NPC dialogue with typewriter effect."""
+    
+    def __init__(self, max_width: int = 250):
+        """Initialize the speech bubble.
+        
+        Args:
+            max_width: Maximum width of the bubble
+        """
+        self.max_width = max_width
+        self.text = ""
+        self.full_text = ""  # Complete text to display
+        self.visible = False
+        self.typewriter_index = 0  # For typewriter effect
+        self.typewriter_speed = 2  # Characters per frame
+        self.padding = 15
+        self.line_spacing = 25
+        self.auto_hide_duration = 0  # Frames to show before auto-hide (0 = no auto-hide)
+        self.display_timer = 0
+        self.use_typewriter = True
+        
+        try:
+            self.font = pygame.font.Font(FONT_UI_PATH, 18)
+        except:
+            self.font = pygame.font.Font(None, 18)
+        
+        # Colors
+        self.bg_color = (40, 40, 50, 240)  # Semi-transparent dark
+        self.text_color = (255, 255, 255)
+        self.border_color = (150, 200, 255)
+    
+    def show_message(self, message: str, typewriter: bool = True, auto_hide_frames: int = 0):
+        """Show a message in the speech bubble.
+        
+        Args:
+            message: Text to display
+            typewriter: Enable typewriter effect
+            auto_hide_frames: Auto-hide after this many frames (0 = no auto-hide)
+        """
+        self.full_text = message
+        self.visible = True
+        self.typewriter_index = 0
+        self.use_typewriter = typewriter
+        self.auto_hide_duration = auto_hide_frames
+        self.display_timer = 0
+        
+        if not typewriter:
+            self.text = message
+            self.typewriter_index = len(message)
+        else:
+            self.text = ""
+    
+    def hide(self):
+        """Hide the speech bubble."""
+        self.visible = False
+        self.text = ""
+        self.typewriter_index = 0
+    
+    def update(self):
+        """Update the speech bubble (typewriter effect, auto-hide)."""
+        if not self.visible:
+            return
+        
+        # Typewriter effect
+        if self.use_typewriter and self.typewriter_index < len(self.full_text):
+            self.typewriter_index += self.typewriter_speed
+            self.text = self.full_text[:self.typewriter_index]
+        
+        # Auto-hide timer
+        if self.auto_hide_duration > 0:
+            self.display_timer += 1
+            if self.display_timer >= self.auto_hide_duration:
+                self.hide()
+    
+    def _wrap_text(self, text: str) -> list[str]:
+        """Wrap text to fit within max width.
+        
+        Returns:
+            List of wrapped lines
+        """
+        words = text.split(' ')
+        lines = []
+        current_line = []
+        
+        for word in words:
+            test_line = ' '.join(current_line + [word])
+            text_surface = self.font.render(test_line, True, self.text_color)
+            
+            if text_surface.get_width() <= self.max_width - self.padding * 2:
+                current_line.append(word)
+            else:
+                if current_line:
+                    lines.append(' '.join(current_line))
+                current_line = [word]
+        
+        if current_line:
+            lines.append(' '.join(current_line))
+        
+        return lines if lines else [""]
+    
+    def draw(self, screen: pygame.Surface, x: int, y: int, anchor: str = "bottom"):
+        """Draw the speech bubble at specified position.
+        
+        Args:
+            screen: Pygame surface to draw on
+            x: X position (center for top/bottom, left edge for top-left)
+            y: Y position (anchor point - top, bottom, or top-left)
+            anchor: 'top', 'bottom', or 'top-left'
+        """
+        if not self.visible or not self.text:
+            return
+        
+        # Wrap text into lines
+        lines = self._wrap_text(self.text)
+        
+        # Calculate bubble dimensions
+        bubble_height = len(lines) * self.line_spacing + self.padding * 2
+        bubble_width = self.max_width
+        
+        # Calculate bubble position based on anchor
+        if anchor == "top-left":
+            # Position at exact x, y (no centering, no tail)
+            bubble_x = x
+            bubble_y = y
+            draw_tail = False
+        elif anchor == "bottom":
+            bubble_y = y - bubble_height - 10  # 10px gap above anchor
+            bubble_x = x - bubble_width // 2
+            draw_tail = True
+        else:  # "top"
+            bubble_y = y + 10  # 10px gap below anchor
+            bubble_x = x - bubble_width // 2
+            draw_tail = True
+        
+        # Create semi-transparent surface for bubble
+        bubble_surface = pygame.Surface((bubble_width, bubble_height), pygame.SRCALPHA)
+        
+        # Draw rounded rectangle background
+        pygame.draw.rect(bubble_surface, self.bg_color, 
+                        (0, 0, bubble_width, bubble_height), border_radius=10)
+        pygame.draw.rect(bubble_surface, self.border_color, 
+                        (0, 0, bubble_width, bubble_height), width=2, border_radius=10)
+        
+        # Draw text lines
+        for i, line in enumerate(lines):
+            text_surface = self.font.render(line, True, self.text_color)
+            text_x = self.padding
+            text_y = self.padding + i * self.line_spacing
+            bubble_surface.blit(text_surface, (text_x, text_y))
+        
+        # Draw pointer/tail (small triangle pointing to speaker) - only if not top-left
+        if draw_tail:
+            tail_points = []
+            if anchor == "bottom":
+                # Tail points down
+                tail_points = [
+                    (bubble_width // 2 - 10, bubble_height),
+                    (bubble_width // 2, bubble_height + 10),
+                    (bubble_width // 2 + 10, bubble_height)
+                ]
+            else:
+                # Tail points up
+                tail_points = [
+                    (bubble_width // 2 - 10, 0),
+                    (bubble_width // 2, -10),
+                    (bubble_width // 2 + 10, 0)
+                ]
+            
+            pygame.draw.polygon(bubble_surface, self.bg_color, tail_points)
+            pygame.draw.lines(bubble_surface, self.border_color, False, tail_points, 2)
+        
+        # Blit bubble to screen
+        screen.blit(bubble_surface, (bubble_x, bubble_y))
+
