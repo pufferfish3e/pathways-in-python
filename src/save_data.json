@@ -9,8 +9,8 @@
     "1A": false
   },
   "viewed_cutscenes": [
-    "level_1_intro",
-    "level_2_intro"
+    "level_2_intro",
+    "level_1_intro"
   ],
   "player_character": "male",
   "first_time_player": false,

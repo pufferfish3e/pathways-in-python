@@ -1,7 +1,9 @@
 """Puzzle state for displaying and solving puzzles in-game."""
 
+import os
 import pygame
 import threading
+from typing import List
 from .base_state import BaseState
 from ..puzzle_ui import CodeEditor, PuzzleConsole, GameRoomRenderer, LockDisplay, SpeechBubble, SnippetInventoryUI, DragDropWorkspace
 from ..constants import *
@@ -115,7 +117,8 @@ class PuzzleState(BaseState):
         # Object-to-puzzle mapping
         self.object_puzzle_map = {
             # Level 1: Detention Hall
-            "📋 Whiteboard": "1A",
+            "🔐 Digital Keypad": "1A",
+            "� Digital Keypad": "1A",
             "💻 Terminal": "1B",
             "🗄️ Cabinet": "1C",
             "📚 Desk": "1D",
@@ -263,9 +266,11 @@ class PuzzleState(BaseState):
         self._check_room_completion()
     
     def _load_ui_asset(self, filename: str, size: tuple = None):
-        """Load UI asset image."""
+        """Load UI asset image using absolute path."""
         try:
-            img = pygame.image.load(f'assets/ui/{filename}')
+            base_dir = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
+            asset_path = os.path.join(base_dir, 'assets', 'Character', 'LLM', filename)
+            img = pygame.image.load(asset_path)
             if size:
                 img = pygame.transform.scale(img, size)
             return img
@@ -274,10 +279,12 @@ class PuzzleState(BaseState):
             return None
     
     def _load_collectible_placeholder(self):
-        """Load placeholder image for collectibles."""
+        """Load placeholder image for collectibles using absolute path."""
         try:
-            img = pygame.image.load('assets/Puzzles/Music Room/The Phantom Grand Piano.png')
-            # Scale to a reasonable size (64x64 pixels)
+            base_dir = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
+            asset_path = os.path.join(base_dir, 'assets', 'Puzzles', 'Detention Hall', 'paper.png')
+            img = pygame.image.load(asset_path)
+            # Scale to a reasonable size (48x48 pixels)
             img = pygame.transform.scale(img, (48, 48))
             return img
         except (pygame.error, FileNotFoundError) as e:
@@ -297,7 +304,8 @@ class PuzzleState(BaseState):
     def _setup_detention_room(self):
         """Setup the detention hall room layout."""
         # Add ONLY the puzzle object for now (simplified for testing)
-        self.room_renderer.add_object(1, 2, "📋 Whiteboard", (100, 100, 150))
+        # Digital keypad sprite will be loaded and displayed by the room renderer
+        self.room_renderer.add_object(2, 5, "🔐 Digital Keypad", (100, 100, 150))
         
         # Commented out other objects for cleaner testing:
         # self.room_renderer.add_object(4, 2, "🗄️ Cabinet", (80, 80, 80))
@@ -374,8 +382,8 @@ class PuzzleState(BaseState):
         
         # Generate random positions across expanded grid (12x8 instead of 5x5)
         available_positions = []
-        for gx in range(1, 11):  # Columns 1-10 (avoid edges)
-            for gy in range(1, 7):  # Rows 1-6 (avoid edges)
+        for gx in range(1, 19):  # Columns 1-10 (avoid edges)
+            for gy in range(1, 14):  # Rows 1-6 (avoid edges)
                 x = gx * tile_size + tile_size // 2
                 y = gy * tile_size + tile_size // 2
                 available_positions.append((x, y))
@@ -424,13 +432,13 @@ class PuzzleState(BaseState):
                     # Update objective progress
                     self.objective_progress = len(self.current_puzzle_keywords)
                     
-                    # Show feedback WITHOUT revealing the keyword
+                    # Show toast notification for collected keyword
+                    keyword_display = keyword.replace('_', ' ').upper()  # Format keyword name
                     remaining = len(self.puzzle.get_keywords()) - len(self.current_puzzle_keywords)
-                    # Removed toast notifications - using objective tracker instead
-                    # if remaining > 0:
-                    #     self._show_toast(f"✨ Code piece collected! — {remaining} more to find!")
-                    # else:
-                    #     self._show_toast(f"🎉 All code pieces found! Find the puzzle object!")
+                    if remaining > 0:
+                        self._show_toast(f"✨ You obtained: {keyword_display}! ({remaining} more to collect)", duration=60)
+                    else:
+                        self._show_toast(f"🎉 All code pieces found! Interact with the puzzle object!", duration=90)
                     
                     return  # Only collect one at a time
     
@@ -530,14 +538,19 @@ class PuzzleState(BaseState):
                 # Handle drag-drop workspace (higher priority)
                 if self.drag_workspace.visible:
                     result = self.drag_workspace.handle_mouse_down((mouse_x, mouse_y))
+                    print(f"[UI] Workspace click result: {result}")  # Debug log
                     if result == 'execute':
                         # Play button clicked - validate solution
                         self._validate_drag_drop_solution()
                     elif result == 'hint':
                         # Hint button clicked - generate AI hint as toast
+                        print(f"[ASK ALEX] Button pressed! current_puzzle_id={self.current_puzzle_id}, hint_count={self.hint_count}")  # Debug log
                         if self.current_puzzle_id:
                             self.hint_count += 1  # Increment hint counter
+                            print(f"[ASK ALEX] Generating hint (attempt #{self.hint_count})")  # Debug log
                             self._generate_workspace_hint()
+                        else:
+                            print(f"[ASK ALEX] ERROR: No puzzle selected!")  # Debug log
                     return
                 
                 # Handle inventory UI clicks
@@ -750,6 +763,10 @@ class PuzzleState(BaseState):
             self.puzzle_solved = True
             self.puzzle.mark_solved()
             
+            # Collect snippets for the keywords used in this puzzle
+            collected_keywords = list(set(filled_slots.values()))  # Get unique keywords used
+            self._collect_puzzle_snippets(self.current_puzzle_id, collected_keywords)
+            
             # Show success explanation
             explanation = self.puzzle.get_success_explanation()
             self._show_success_explanation(explanation)
@@ -825,6 +842,8 @@ class PuzzleState(BaseState):
             if self.success_explanation_timer >= self.success_explanation_duration:
                 self.show_success_explanation = False
                 self.success_explanation_timer = 0
+                # Auto-transition to next puzzle after explanation
+                self._transition_to_next_puzzle()
         
         # Check for nearby interactable objects
         self._check_nearby_objects()
@@ -931,6 +950,9 @@ class PuzzleState(BaseState):
     
     def _handle_interaction(self):
         """Handle E key interaction - toggle terminal or exit room."""
+        # Reset puzzle solved state when starting new interaction
+        self.puzzle_solved = False
+        
         if not self.terminal_visible:
             # Check if interacting with exit door
             if self.current_interactable and ("door" in self.current_interactable.lower() or "archive" in self.current_interactable.lower()):
@@ -963,7 +985,10 @@ class PuzzleState(BaseState):
                 )
                 return
             
-            # NEW: Check if all keywords collected for this puzzle
+            # Load the puzzle for this object first
+            self._load_object_code(self.current_interactable)
+            
+            # Check if all keywords collected for THIS puzzle
             required_keywords = len(self.puzzle.get_keywords())
             collected_count = len(self.current_puzzle_keywords)
             
@@ -1001,24 +1026,6 @@ class PuzzleState(BaseState):
                 self.terminal_visible = True
                 self.focused_area = "editor"
                 pygame.key.start_text_input()  # Enable text input for code editing
-            
-            # Load code for this object
-            self._load_object_code(self.current_interactable)
-            self._show_toast(f"Editing: {self.current_interactable}")
-            
-            # Show Alex's dialogue about the problem
-            dialogue = self._get_object_dialogue(self.current_interactable)
-            self.speech_bubble.show_message(dialogue, typewriter=True, auto_hide_frames=180)
-        else:
-            # Close terminal - save current code if editing an object
-            if self.current_interactable and self.current_puzzle_id:
-                edited_code = self.code_editor.get_edited_code()
-                self.object_code_states[self.current_interactable] = edited_code
-                self._show_toast("Code saved!")
-            
-            self.terminal_visible = False
-            self.focused_area = "room"
-            pygame.key.stop_text_input()  # Disable text input to prevent movement issues
     
     def _exit_room(self):
         """Exit the completed room and return to level select."""
@@ -1039,12 +1046,12 @@ class PuzzleState(BaseState):
     def _get_object_dialogue(self, object_name: str) -> str:
         """Get Alex's dialogue for a specific object."""
         dialogues = {
+            "🔐 Digital Keypad": "The digital keypad is stuck! It's not counting students correctly. Can you fix the code?",
             "📚 Bookshelf": "These books won't sort properly! The counter isn't incrementing. Can you fix the code?",
             "🗂️ Card Catalog": "The card catalog system is broken! Something's wrong with the loop logic.",
             "📖 Podium": "The librarian's record system has a bug. Help me debug it!",
             "🛒 Return Cart": "Books won't return to their shelves. There's an error in the sorting algorithm!",
             "📖 Reading Table": "The reading log won't update. Check the variable assignments!",
-            "📋 Whiteboard": "The attendance system is stuck! It's not counting students correctly.",
             "💻 Terminal": "The terminal won't execute commands. There's a syntax error somewhere!"
         }
         
@@ -1062,6 +1069,8 @@ class PuzzleState(BaseState):
     
     def _load_object_code(self, object_name: str):
         """Load the appropriate puzzle code for an object."""
+        print(f"[PUZZLE LOAD] Loading puzzle for object: {object_name}")  # Debug log
+        
         # Check if we have saved code for this object
         if object_name in self.object_code_states:
             self.code_editor.set_code(self.object_code_states[object_name])
@@ -1069,6 +1078,7 @@ class PuzzleState(BaseState):
         
         # Get puzzle ID for this object
         puzzle_id = self.object_puzzle_map.get(object_name)
+        print(f"[PUZZLE LOAD] Puzzle ID for {object_name}: {puzzle_id}")  # Debug log
         
         if puzzle_id:
             # Load the appropriate puzzle
@@ -1090,15 +1100,20 @@ class PuzzleState(BaseState):
             puzzle_class = puzzle_map.get(puzzle_id)
             if puzzle_class:
                 temp_puzzle = puzzle_class()
+                print(f"[PUZZLE LOAD] Created puzzle object: {temp_puzzle.__class__.__name__}")  # Debug log
+                self.puzzle = temp_puzzle  # **FIX: Store the puzzle object**
                 self.code_editor.set_code(temp_puzzle.get_buggy_code())
                 self.current_puzzle_id = puzzle_id
                 self.hint_count = 0  # Reset hint counter for new puzzle
+                print(f"[PUZZLE LOAD] Puzzle loaded: ID={puzzle_id}, hint_count reset to 0")  # Debug log
             else:
+                print(f"[PUZZLE LOAD] ERROR: Puzzle class not found for {puzzle_id}")  # Debug log
                 self.code_editor.set_code("# Puzzle not found")
                 self.current_puzzle_id = None
                 self.hint_count = 0
         else:
             # No puzzle mapped to this object
+            print(f"[PUZZLE LOAD] ERROR: No puzzle mapped to object {object_name}")  # Debug log
             self.code_editor.set_code("# No puzzle for this object yet")
             self.current_puzzle_id = None
             self.hint_count = 0
@@ -1119,6 +1134,70 @@ class PuzzleState(BaseState):
         """
         self.toast_message = message
         self.toast_timer = duration if duration is not None else self.toast_duration
+    
+    def _collect_puzzle_snippets(self, puzzle_id: str, keywords: List[str]):
+        """Collect code snippets for keywords learned in a puzzle.
+        
+        Args:
+            puzzle_id: The puzzle ID (e.g., "1A", "1B")
+            keywords: List of keywords to collect as snippets
+        """
+        from ..snippet_system import CodeSnippet
+        
+        # Keyword documentation (name, description, code)
+        keyword_docs = {
+            "for": ("For Loop", "Repeat a block of code for each item", "for i in range(n):\n    # code here"),
+            "in": ("In Operator", "Check membership or iterate", "if item in list:\n    # code here"),
+            "range": ("Range Function", "Generate numbers in a sequence", "range(start, stop, step)"),
+            "range(n)": ("Range Function", "Generate numbers 0 to n-1", "range(n)  # 0, 1, 2, ..., n-1"),
+            "+=": ("Add-Assign Operator", "Add and assign in one step", "total += value  # same as total = total + value"),
+            ":": ("Colon", "Starts a code block", "if condition:\n    # indented code"),
+            "while": ("While Loop", "Repeat while condition is true", "while condition:\n    # code here"),
+            "=": ("Assignment", "Assign a value to variable", "variable = value"),
+            "sum": ("Sum Function", "Calculate total of values", "sum(list)  # returns total"),
+            "i": ("Loop Variable", "Counter in a for loop", "for i in range(5):\n    print(i)"),
+            "0": ("Zero Literal", "The number zero", "x = 0"),
+            "sum = 0": ("Initialize Sum", "Start accumulator at zero", "sum = 0  # accumulator pattern"),
+            "sum + i": ("Addition Expression", "Add two values together", "result = sum + i"),
+        }
+        
+        collected_messages = []
+        
+        for keyword in keywords:
+            # Get keyword documentation
+            if keyword in keyword_docs:
+                name, description, code = keyword_docs[keyword]
+            else:
+                name = keyword.upper()
+                description = f"Code keyword: {keyword}"
+                code = keyword
+            
+            # Create unique ID for this keyword collection
+            snippet_id = f"{puzzle_id}_{keyword.replace(' ', '_').lower()}"
+            
+            # Check if we already have this snippet
+            if not self.snippet_inventory.has_snippet(snippet_id):
+                # Create code snippet
+                snippet = CodeSnippet(
+                    id=snippet_id,
+                    name=name,
+                    description=description,
+                    code=code,
+                    category="keyword",
+                    level=int(puzzle_id[0]),  # Extract level from puzzle_id (1A -> 1)
+                    puzzle_id=puzzle_id,
+                    icon="📜"
+                )
+                
+                # Add to inventory
+                self.snippet_inventory.add_snippet(snippet)
+                collected_messages.append(name)
+        
+        # Show toast notification
+        if collected_messages:
+            keywords_str = ", ".join(collected_messages)
+            toast_msg = f"🎓 You obtained {keywords_str}!\nCheck your inventory for more details."
+            self._show_toast(toast_msg, duration=300)  # Longer duration for snippet collection
     
     def _generate_ai_hint(self):
         """Generate an AI-powered hint in background thread."""
@@ -1170,27 +1249,51 @@ class PuzzleState(BaseState):
     
     def _generate_workspace_hint(self):
         """Generate an AI-powered hint for workspace modal display as a toast."""
+        print(f"[ASK ALEX] _generate_workspace_hint called")  # Debug log
+        print(f"[ASK ALEX] current_puzzle_id: {self.current_puzzle_id}")  # Debug log
+        print(f"[ASK ALEX] Has puzzle attr: {hasattr(self, 'puzzle')}")  # Debug log
+        print(f"[ASK ALEX] Puzzle value: {self.puzzle if hasattr(self, 'puzzle') else 'N/A'}")  # Debug log
+        
         if not self.current_puzzle_id:
+            print(f"[ASK ALEX] ERROR: No puzzle ID selected")  # Debug log
+            self._show_toast("alex: No puzzle selected yet!")
             return
+        
+        if not hasattr(self, 'puzzle') or not self.puzzle:
+            print(f"[ASK ALEX] ERROR: Puzzle object not available")  # Debug log
+            self._show_toast("alex: Error loading puzzle!")
+            return
+        
+        print(f"[ASK ALEX] LLM available: {bool(self.llm_assistant.llm)}")  # Debug log
         
         if not self.llm_assistant.llm:
             # No AI available, use static fallback
-            hint = self.puzzle.get_alex_hint()
-            self._show_toast(f"alex: {hint}", duration=240)
+            print(f"[ASK ALEX] Using static fallback hint")  # Debug log
+            try:
+                hint = self.puzzle.get_alex_hint()
+                print(f"[ASK ALEX] Static hint: {hint}")  # Debug log
+                self._show_toast(f"Alex: {hint}", duration=240)
+            except Exception as e:
+                print(f"[ASK ALEX] Error getting static hint: {e}")  # Debug log
+                self._show_toast("Alex: Check your code carefully!", duration=240)
             return
         
         # Show loading state
-        self._show_toast("🤔 alex: thinking...", duration=120)
+        print(f"[ASK ALEX] Showing loading toast")  # Debug log
+        self._show_toast("Alex: thinking...", duration=120)
         
         # Generate hint in background thread
         def generate_hint_async():
             try:
+                print(f"[ASK ALEX] Starting async hint generation")  # Debug log
                 # Get current code and error context
                 current_code = ""  # Workspace is drag-drop, not code-based
                 buggy_code = self.puzzle.get_buggy_code()
                 
                 # Get last error if available
                 last_error = None
+                
+                print(f"[ASK ALEX] Calling LLM with puzzle_title={self.puzzle.title}, attempts={self.puzzle.attempts}, hint_count={self.hint_count}")  # Debug log
                 
                 # Generate AI hint
                 hint = self.llm_assistant.generate_hint(
@@ -1202,23 +1305,35 @@ class PuzzleState(BaseState):
                     hint_count=self.hint_count
                 )
                 
+                print(f"[ASK ALEX] LLM returned: {hint}")  # Debug log
+                
                 # Extract just the hint text (remove "alex:" prefix if added)
                 hint_text = hint.replace("alex:", "").strip()
-                # Limit to 10 words
-                words = hint_text.split()
-                if len(words) > 10:
-                    hint_text = " ".join(words[:10])
                 
-                # Display as toast with 4+ second duration for longer text
-                duration = max(180, len(words) * 20)
-                self._show_toast(f"alex: {hint_text}", duration=duration)
+                print(f"[ASK ALEX] Final hint text: {hint_text}")  # Debug log
+                
+                # Calculate duration based on text length (responsive)
+                # ~60ms per word, minimum 2 seconds
+                words = hint_text.split()
+                duration = max(180, len(words) * 15)  # 15ms per word
+                
+                self._show_toast(f"Alex: {hint_text}", duration=duration)
+                print(f"[ASK ALEX] Toast displayed (duration={duration}ms for {len(words)} words)")  # Debug log
             except Exception as e:
-                print(f"Error generating workspace hint: {e}")
+                print(f"[ASK ALEX] Error generating workspace hint: {e}")  # Debug log
+                import traceback
+                traceback.print_exc()  # Print full stack trace
                 # Fallback to static hint
-                hint = self.puzzle.get_alex_hint()
-                self._show_toast(f"alex: {hint}", duration=240)
+                try:
+                    hint = self.puzzle.get_alex_hint()
+                    print(f"[ASK ALEX] Using fallback static hint: {hint}")  # Debug log
+                    self._show_toast(f"Alex: {hint}", duration=240)
+                except:
+                    print(f"[ASK ALEX] Fallback also failed, using generic message")  # Debug log
+                    self._show_toast("Alex: Check your code carefully!", duration=240)
         
         # Start thread
+        print(f"[ASK ALEX] Starting hint generation thread")  # Debug log
         thread = threading.Thread(target=generate_hint_async, daemon=True)
         thread.start()
     
@@ -1250,6 +1365,143 @@ class PuzzleState(BaseState):
         
         for i in range(locks_to_unlock):
             self.locks.unlock(i)
+    
+    def _get_next_puzzle_id(self, current_id: str) -> str:
+        """Get the next puzzle ID in the sequence.
+        
+        Args:
+            current_id: Current puzzle ID (e.g., "1A", "1B")
+        
+        Returns:
+            Next puzzle ID or None if this is the last puzzle
+        """
+        # Define puzzle progression sequences per room
+        puzzle_sequences = {
+            "DETENTION HALL": ["1A", "1B", "1C", "1D", "1E"],
+            "LIBRARY": ["2A", "2B", "2C", "2D", "2E"],
+        }
+        
+        room = self.puzzle.room
+        sequence = puzzle_sequences.get(room, [])
+        
+        if current_id not in sequence:
+            return None
+        
+        current_index = sequence.index(current_id)
+        if current_index < len(sequence) - 1:
+            return sequence[current_index + 1]
+        
+        return None  # This is the last puzzle
+    
+    def _transition_to_next_puzzle(self):
+        """Transition from current puzzle to the next one in sequence."""
+        next_puzzle_id = self._get_next_puzzle_id(self.current_puzzle_id)
+        
+        if not next_puzzle_id:
+            # This was the last puzzle or no next puzzle found
+            print(f"[PUZZLE TRANSITION] No next puzzle after {self.current_puzzle_id}")
+            return
+        
+        print(f"[PUZZLE TRANSITION] Transitioning from {self.current_puzzle_id} to {next_puzzle_id}")
+        
+        # Hide the current puzzle UI
+        self.puzzle_solved = False
+        self.drag_workspace.hide()
+        self.code_editor.set_code("")
+        self.console.set_output("", is_error=False)
+        
+        # Reset player position to center of room
+        room_width = self.room_renderer.width
+        room_height = self.room_renderer.height
+        self.room_renderer.set_player_pos(room_width // 2, room_height // 2)
+        print(f"[PUZZLE TRANSITION] Player position reset to center")
+        
+        # Clear current collectibles and keywords
+        self.collectibles = []
+        self.current_puzzle_keywords = []
+        self.collected_keywords = set()
+        
+        # Load the next puzzle UI
+        self._load_next_puzzle_ui(next_puzzle_id)
+        
+        # Spawn collectible snippets for the next puzzle
+        self._spawn_collectibles()
+        print(f"[PUZZLE TRANSITION] Spawned collectibles for {next_puzzle_id}")
+    
+    def _load_next_puzzle_ui(self, puzzle_id: str):
+        """Load and display the next puzzle's UI without transition.
+        
+        Args:
+            puzzle_id: The puzzle ID to load (e.g., "1B")
+        """
+        # Ensure clean state for new puzzle
+        self.puzzle_solved = False
+        self.show_success_explanation = False
+        self.success_explanation_text = ""
+        self.success_explanation_timer = 0
+        
+        # Puzzle class mapping
+        puzzle_map = {
+            # Level 1: Detention Hall
+            "1A": Puzzle1AAttendance,
+            "1B": Puzzle1BLoopCounter,
+            "1C": Puzzle1CConditional,
+            "1D": Puzzle1DAccumulator,
+            "1E": Puzzle1EFinalChallenge,
+            # Level 2: Library
+            "2A": Puzzle2ABookSorting,
+            "2B": Puzzle2BCandleLighting,
+            "2C": Puzzle2CBookshelf,
+            "2D": Puzzle2DCardCatalog,
+            "2E": Puzzle2EMasterArchive
+        }
+        
+        puzzle_class = puzzle_map.get(puzzle_id)
+        if not puzzle_class:
+            print(f"[PUZZLE LOAD] ERROR: Puzzle class not found for {puzzle_id}")
+            return
+        
+        # Create new puzzle instance
+        new_puzzle = puzzle_class()
+        self.puzzle = new_puzzle
+        self.current_puzzle_id = puzzle_id
+        self.hint_count = 0  # Reset hint counter
+        
+        print(f"[PUZZLE LOAD] Loaded puzzle {puzzle_id}: {new_puzzle.__class__.__name__}")
+        
+        # Load the puzzle's mode and update UI accordingly
+        if new_puzzle.mode == "drag-drop":
+            # Get all keywords from the puzzle (for reference/display only)
+            all_keywords = new_puzzle.get_keywords()
+            
+            # Setup drag workspace
+            slot_template = new_puzzle.get_slot_template()
+            puzzle_desc = new_puzzle.get_bug_description()
+            hint_msg = new_puzzle.get_alex_hint() if hasattr(new_puzzle, 'get_alex_hint') else "Try to think about what each code line should do!"
+            
+            self.drag_workspace.setup_puzzle(
+                title=new_puzzle.title,
+                slot_names=slot_template,
+                available_snippets=all_keywords,
+                puzzle_description=puzzle_desc,
+                hint_text=hint_msg
+            )
+            self.drag_workspace.show()
+            self.focused_area = "workspace"
+            
+            # Show synopsis
+            self._show_toast(f"🎯 Puzzle {puzzle_id}: {new_puzzle.title}", duration=240)
+            
+            print(f"[PUZZLE LOAD] Drag-drop mode initialized with {len(all_keywords)} keywords")
+        else:
+            # Free-coding mode
+            self.code_editor.set_code(new_puzzle.get_buggy_code())
+            self.terminal_visible = True
+            self.focused_area = "editor"
+            
+            self._show_toast(f"✏️ Puzzle {puzzle_id}: {new_puzzle.title}", duration=240)
+            
+            print(f"[PUZZLE LOAD] Free-coding mode initialized")
     
     def _check_room_completion(self):
         """Check if all puzzles in room are solved."""
@@ -1509,10 +1761,6 @@ class PuzzleState(BaseState):
         # Draw locks (removed - puzzles are sequential)
         # self.locks.draw(self.screen)
         
-        # Draw toast notification
-        if self.toast_message:
-            self._draw_toast()
-        
         # Draw completion message
         if self.show_completion_message:
             self._draw_completion_message()
@@ -1557,6 +1805,10 @@ class PuzzleState(BaseState):
         
         if self.snippet_ui.visible:
             self.snippet_ui.draw(self.screen, self.snippet_inventory)
+        
+        # Draw toast notification LAST so it appears on top of all modals
+        if self.toast_message:
+            self._draw_toast()
     
     def _draw_level_intro(self):
         """Draw the 'Level 1' intro with fade-in effect."""
@@ -1590,52 +1842,88 @@ class PuzzleState(BaseState):
         self.screen.blit(text_surface, text_rect)
     
     def _draw_synopsis(self):
-        """Draw the puzzle synopsis/description box in top right corner."""
-        # Box dimensions and position (top right)
+    
+    # --- Box dimensions and position (top right) ---
         box_width = 500
-        box_height = 110  # Increased height for better wrapping
+        box_height = 110
         box_x = self.width - box_width - 15
         box_y = 15
         padding = 12
-        
-        # Draw background box with border
-        pygame.draw.rect(self.screen, (15, 15, 25), (box_x, box_y, box_width, box_height))
-        pygame.draw.rect(self.screen, (80, 80, 120), (box_x, box_y, box_width, box_height), 2)
-        
-        # Draw room/location label with emoji support
-        room_emoji_font = pygame.font.SysFont('segoeuiemoji,applegothic,notocoloremoji', 16)
-        room_text = room_emoji_font.render(f"📍 {self.puzzle.room}", True, CYAN)
+
+        box_rect = pygame.Rect(box_x, box_y, box_width, box_height)
+
+    # --- Create transparent rounded background ---
+        box_surface = pygame.Surface((box_width, box_height), pygame.SRCALPHA)
+
+    # Background (RGBA — last value controls transparency)
+        pygame.draw.rect(
+            box_surface,
+            (15, 15, 25, 135),  # adjust 135 for more/less transparency
+            box_surface.get_rect(),
+            border_radius=16
+        )
+
+    # Border
+        pygame.draw.rect(
+            box_surface,
+            (80, 80, 120, 180),
+            box_surface.get_rect(),
+            width=2,
+            border_radius=16
+        )
+
+    # Blit rounded box onto screen
+        self.screen.blit(box_surface, box_rect.topleft)
+
+    # --- Room/location label (emoji supported) ---
+        room_emoji_font = pygame.font.SysFont(
+        'segoeuiemoji,applegothic,notocoloremoji',
+        16
+        )
+
+        room_text = room_emoji_font.render(
+            f"📍 {self.puzzle.room}",
+            True,
+            CYAN
+        )
+
         self.screen.blit(room_text, (box_x + padding, box_y + padding))
-        
-        # Draw synopsis text with proper wrapping
-        synopsis = getattr(self.puzzle, 'synopsis', 'A mysterious puzzle awaits...')
-        y_offset = box_y + padding + 25
-        max_width = box_width - (padding * 2)
-        
-        # Word wrap the synopsis
-        words = synopsis.replace('\\n', ' ').split(' ')
+
+    # --- Synopsis text wrapping ---
+        synopsis = getattr(
+            self.puzzle,
+            'synopsis',
+            'A mysterious puzzle awaits...'
+        )
+
+        words = synopsis.replace('\n', ' ').split(' ')
         lines = []
         current_line = ""
-        
+        max_width = box_width - (padding * 2)
+
         for word in words:
             test_line = current_line + word + " "
             test_surface = self.font_synopsis.render(test_line, True, WHITE)
-            
+
             if test_surface.get_width() <= max_width:
                 current_line = test_line
             else:
                 if current_line:
                     lines.append(current_line.strip())
                 current_line = word + " "
-        
+
         if current_line:
             lines.append(current_line.strip())
-        
-        # Render wrapped lines
-        for line in lines[:3]:  # Limit to 3 lines
+
+    # --- Render wrapped lines (limit to 3 lines) ---
+        y_offset = box_y + padding + 25
+
+        for line in lines[:3]:
             line_text = self.font_synopsis.render(line, True, WHITE)
             self.screen.blit(line_text, (box_x + padding, y_offset))
             y_offset += 20
+
+    
     
     def _draw_objective_tracker(self):
         """Draw game-style objective HUD in bottom right corner."""
@@ -1728,7 +2016,7 @@ class PuzzleState(BaseState):
         self.screen.blit(hud_surface, (hud_x, hud_y))
     
     def _draw_toast(self):
-        """Draw toast notification at bottom right corner."""
+        """Draw toast notification at bottom right corner with LLM friend avatar and centered text."""
         # Calculate fade based on remaining time
         fade_duration = 20  # frames for fade out
         if self.toast_timer < fade_duration:
@@ -1736,28 +2024,90 @@ class PuzzleState(BaseState):
         else:
             alpha = 255
         
-        # Toast dimensions
-        toast_padding = 20
-        toast_text = self.font_emoji.render(self.toast_message, True, (255, 255, 255))
-        toast_width = toast_text.get_width() + toast_padding * 2
-        toast_height = toast_text.get_height() + toast_padding
-        toast_x = self.width - toast_width - 30  # Right side with margin
-        toast_y = self.height - toast_height - 30  # Bottom with margin
+        # Load LLM friend image
+        try:
+            llm_image = self._load_ui_asset('LLM_friend.png', (50, 50))
+        except:
+            llm_image = None
         
-        # Draw background
-        bg_surface = pygame.Surface((toast_width, toast_height), pygame.SRCALPHA)
-        bg_surface.fill((40, 200, 100, min(200, alpha)))  # Green background
-        self.screen.blit(bg_surface, (toast_x, toast_y))
+        # Toast padding and dimensions
+        toast_padding = 15
+        avatar_size = 50
+        avatar_margin = 10
+        max_text_width = 380  # Max width for text
         
-        # Draw border
-        border_color = (100, 255, 150, alpha)
-        pygame.draw.rect(self.screen, border_color, 
-                        (toast_x, toast_y, toast_width, toast_height), 3, border_radius=10)
+        # Create smaller font for toast text
+        toast_font = pygame.font.SysFont('segoeuiemoji,applegothic,notocoloremoji', 14)
         
-        # Draw text
-        toast_text.set_alpha(alpha)
-        text_rect = toast_text.get_rect(center=(toast_x + toast_width // 2, toast_y + toast_height // 2))
-        self.screen.blit(toast_text, text_rect)
+        # Word wrap the message - handle newlines and special characters
+        normalized_text = self.toast_message.replace('\t', '    ').replace('\r', '')
+        lines = []
+        
+        for paragraph in normalized_text.split('\n'):
+            if not paragraph.strip():
+                lines.append("")
+                continue
+            
+            words = paragraph.split(' ')
+            current_line = ""
+            
+            for word in words:
+                if not word.strip():
+                    continue
+                test_line = (current_line + " " + word) if current_line else word
+                test_width = toast_font.size(test_line)[0]
+                
+                if test_width < max_text_width:
+                    current_line = test_line
+                else:
+                    if current_line:
+                        lines.append(current_line.strip())
+                    current_line = word
+            
+            if current_line:
+                lines.append(current_line.strip())
+        
+        # Calculate toast dimensions
+        line_height = toast_font.get_height() + 4
+        text_height = len(lines) * line_height + toast_padding * 2
+        content_width = max((toast_font.size(line)[0] for line in lines), default=200)
+        
+        # Total width includes avatar + margin + text
+        toast_width = avatar_size + avatar_margin + content_width + toast_padding * 2
+        toast_height = max(avatar_size + toast_padding * 2, text_height)
+        
+        # Position (bottom right)
+        toast_x = max(30, self.width - toast_width - 30)
+        toast_y = self.height - toast_height - 30
+        
+        # Create toast surface with transparency
+        toast_surface = pygame.Surface((toast_width, toast_height), pygame.SRCALPHA)
+        
+        # Draw background (dialogue box style)
+        bg_color = (40, 40, 50, int(220 * alpha / 255))
+        pygame.draw.rect(toast_surface, bg_color, (0, 0, toast_width, toast_height), border_radius=12)
+        
+        # Draw border (light blue)
+        border_color = (150, 200, 255, int(alpha * 0.8))
+        pygame.draw.rect(toast_surface, border_color, (0, 0, toast_width, toast_height), 3, border_radius=12)
+        
+        # Draw avatar image
+        if llm_image:
+            llm_image.set_alpha(alpha)
+            avatar_rect = llm_image.get_rect(topleft=(toast_padding, (toast_height - avatar_size) // 2))
+            toast_surface.blit(llm_image, avatar_rect)
+        
+        # Draw text (centered, right of avatar) with top padding
+        text_x = avatar_size + avatar_margin + toast_padding
+        text_start_y = (toast_height - text_height) // 2 + 8  # Added 8px top padding
+        
+        for i, line in enumerate(lines):
+            line_text = toast_font.render(line, True, (255, 255, 255))
+            line_text.set_alpha(alpha)
+            toast_surface.blit(line_text, (text_x, text_start_y + i * line_height))
+        
+        # Blit to screen
+        self.screen.blit(toast_surface, (toast_x, toast_y))
     
     def _draw_completion_message(self):
         """Draw room completion celebration message."""
@@ -1785,12 +2135,57 @@ class PuzzleState(BaseState):
         overlay.fill((0, 0, 0, 180))
         self.screen.blit(overlay, (0, 0))
         
-        # Panel dimensions
+        # Explanation text with word wrapping
+        explanation_font = pygame.font.SysFont('segoeuiemoji,applegothic,notocoloremoji', 18)
+        padding = 25
         panel_width = 700
-        panel_height = 400
+        max_width = panel_width - (padding * 2)
+        
+        # Word wrap the explanation - handle newlines and special characters
+        # First, normalize and split by newlines to preserve intentional line breaks
+        normalized_text = self.success_explanation_text.replace('\t', '    ')  # Convert tabs to spaces
+        lines = []
+        
+        # Process each paragraph (separated by newlines)
+        for paragraph in normalized_text.split('\n'):
+            if not paragraph.strip():
+                lines.append("")  # Preserve empty lines
+                continue
+            
+            # Word wrap this paragraph
+            words = paragraph.split(' ')
+            current_line = ""
+            
+            for word in words:
+                # Skip empty words from multiple spaces
+                if not word.strip():
+                    continue
+                
+                test_line = (current_line + " " + word) if current_line else word
+                test_surface = explanation_font.render(test_line, True, WHITE)
+                
+                if test_surface.get_width() <= max_width:
+                    current_line = test_line
+                else:
+                    if current_line:
+                        lines.append(current_line.strip())
+                    current_line = word
+            
+            if current_line:
+                lines.append(current_line.strip())
+        
+        # Calculate responsive panel height based on content
+        line_height = 30
+        header_height = 120  # Space for emoji and "CORRECT!" text
+        footer_height = 50   # Space for footer
+        text_height = len(lines) * line_height
+        panel_height = header_height + text_height + footer_height + (padding * 2)
+        
+        # Minimum height to keep it reasonable
+        panel_height = max(300, min(panel_height, self.height - 100))
+        
         panel_x = (self.width - panel_width) // 2
         panel_y = (self.height - panel_height) // 2
-        padding = 25
         
         # Draw panel background with green accent
         pygame.draw.rect(self.screen, (20, 40, 20), (panel_x, panel_y, panel_width, panel_height), border_radius=10)
@@ -1806,42 +2201,20 @@ class PuzzleState(BaseState):
         total_width = emoji_text.get_width() + header_text.get_width()
         start_x = (self.width - total_width) // 2
         
-        self.screen.blit(emoji_text, (start_x, panel_y + 60))
-        self.screen.blit(header_text, (start_x + emoji_text.get_width(), panel_y + 60))
+        self.screen.blit(emoji_text, (start_x, panel_y + 30))
+        self.screen.blit(header_text, (start_x + emoji_text.get_width(), panel_y + 30))
         
-        # Explanation text with word wrapping
-        explanation_font = pygame.font.SysFont('segoeuiemoji,applegothic,notocoloremoji', 18)
-        y_offset = panel_y + 130
-        max_width = panel_width - (padding * 2)
+        # Render wrapped lines (left-aligned with padding)
+        text_x = panel_x + padding
+        y_offset = panel_y + header_height
         
-        # Word wrap the explanation
-        words = self.success_explanation_text.split(' ')
-        lines = []
-        current_line = ""
-        
-        for word in words:
-            test_line = current_line + word + " "
-            test_surface = explanation_font.render(test_line, True, WHITE)
-            
-            if test_surface.get_width() <= max_width:
-                current_line = test_line
-            else:
-                if current_line:
-                    lines.append(current_line.strip())
-                current_line = word + " "
-        
-        if current_line:
-            lines.append(current_line.strip())
-        
-        # Render wrapped lines
-        for line in lines[:8]:  # Limit to 8 lines
+        for line in lines:
             line_text = explanation_font.render(line, True, WHITE)
-            line_rect = line_text.get_rect(center=(self.width // 2, y_offset))
-            self.screen.blit(line_text, line_rect)
-            y_offset += 30
+            self.screen.blit(line_text, (text_x, y_offset))
+            y_offset += line_height
         
-        # Footer instruction
-        footer_font = pygame.font.Font(FONT_UI_PATH, 18)
+        # Footer instruction (positioned below all text)
+        footer_font = pygame.font.Font(FONT_UI_PATH, 16)
         footer_text = footer_font.render("This panel will close automatically...", True, (150, 150, 150))
-        footer_rect = footer_text.get_rect(center=(self.width // 2, panel_y + panel_height - 40))
+        footer_rect = footer_text.get_rect(center=(self.width // 2, panel_y + panel_height - 20))
         self.screen.blit(footer_text, footer_rect)

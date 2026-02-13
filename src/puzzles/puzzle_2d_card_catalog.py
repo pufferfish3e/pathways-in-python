@@ -63,10 +63,10 @@ Why this matters:
     def get_alex_hint(self) -> str:
         """Return a helpful hint from Alex."""
         hints = [
-            "💡 Alex: \"We're stuck in an infinite loop! cards_checked keeps resetting to 1 instead of increasing!\"",
-            "💡 Alex: \"Think about what = does versus +=. One REPLACES the value, one ADDS to it!\"",
-            "💡 Alex: \"Check line 4. We're setting it to 1 every time. But we want to ADD 1 to whatever it currently is!\"",
-            "💡 Alex: \"Remember: = assigns a value (replacement), += adds to existing value (accumulation)!\"",
+            "Alex: \"We're stuck in an infinite loop! cards_checked keeps resetting to 1 instead of increasing!\"",
+            "Alex: \"Think about what = does versus +=. One REPLACES the value, one ADDS to it!\"",
+            "Alex: \"Check line 4. We're setting it to 1 every time. But we want to ADD 1 to whatever it currently is!\"",
+            "Alex: \"Remember: = assigns a value (replacement), += adds to existing value (accumulation)!\"",
         ]
         return hints[min(self.attempts, len(hints) - 1)]
     

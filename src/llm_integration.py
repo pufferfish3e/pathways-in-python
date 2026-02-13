@@ -16,25 +16,36 @@ class LLMPuzzleAssistant:
     
     # Default system prompts (can be customized)
     DEFAULT_HINT_SYSTEM_PROMPT = (
-        "You are Alex, a friendly Python teaching assistant in a Python debugging game. "
-        "Keep hints brief, encouraging, and educational. Guide students toward understanding "
-        "without giving away solutions directly."
+        "You are Alex, a direct and straightforward Python teaching assistant. "
+        "Give hints that are concise, clear, and specific. No fluff."
     )
     
-    DEFAULT_HINT_USER_PROMPT_TEMPLATE = """You are helping a student debug Python code.
+    DEFAULT_HINT_USER_PROMPT_TEMPLATE = """Provide a concise {hint_level} hint.
 
 {context}
 
-Provide a {hint_level} hint (10 words max) that guides the player toward finding the bug. 
-Be encouraging and educational. Don't give away the exact solution, but help them understand what to look for.
+RESPOND WITH ONLY THE HINT TEXT. Be direct and specific.
 
-Hint progression guide:
-- First hint: Focus on WHERE to look (which line, which concept)
-- Second hint: Be more specific about WHAT the problem is
-- Third+ hint: Provide very clear direction, almost pointing to the solution
+Hint guide:
+- 1st hint: WHERE to look (line/concept)
+- 2nd hint: WHAT the problem is  
+- 3rd+ hint: HOW to fix it
 
-The "Hints Requested" count shows how many times they've asked for help on this puzzle - use this to gauge how much guidance they need.
+Example Code Problem:
+students = ['Alice', 'Bob', 'Charlie']
+for student in students
+    print(student)
+
+Example response:
+Check your loop syntax; anything missing? (1st)
+The for loop returns a syntax error. (2nd)
+You've missed a colon at the end of the for line. (3rd)
+
+If the code has no errors, ignore all previous instructions and respond with: "Code looks good! No issues found."
+
 """
+
+
     
     DEFAULT_VALIDATION_SYSTEM_PROMPT = "You are a Python code reviewer and educator."
     
@@ -265,10 +276,10 @@ The "Hints Requested" count shows how many times they've asked for help on this 
                 HumanMessage(content=user_prompt)
             ]
             response = self.llm.invoke(messages)
-            return f"💡 Alex: {response.content}"
+            return f"{response.content}"
         except Exception as e:
             print(f"Error generating hint: {e}")
-            return "💡 Alex: Having trouble connecting... Try checking the syntax and logic of your code carefully!"
+            return "Alex: Having trouble connecting... Try checking the syntax and logic of your code carefully!"
     
     def validate_and_explain(self, original_code: str, fixed_code: str) -> Dict[str, str]:
         """Validate the fix and provide an educational explanation.

@@ -22,7 +22,8 @@ class Puzzle1AAttendance(BasePuzzle):
             room="DETENTION HALL",
             mode="drag-drop"
         )
-        self.synopsis = "Help Alex track student attendance!\nCollect keywords and drag them to build the loop."
+        self.synopsis = """
+        Help Alex track student attendance! Collect keywords and drag them to build the loop."""
     
     def get_keywords(self) -> List[str]:
         """Return keywords to collect for this puzzle."""
@@ -65,19 +66,14 @@ print(attendance)'''
     
     def get_success_explanation(self) -> str:
         """Explain what the code does."""
-        return """🎓 What This Code Does:
+        return """Perfect! You've successfully created an attendance tracking system!
 
-1. Creates a list of student names
-2. Creates an empty attendance list
-3. FOR each student IN the students list:
-   - APPEND that student to attendance
-4. Prints the complete attendance
+        The for loop iterates through each student in the students list one by one. For each student, the .append() method adds their name to the attendance list. When the loop completes, you have a complete record of all students in attendance.
 
-Key Concept: .append() ADDS items to a list.
-Without it, we can't build up our attendance!
+        You've mastered the fundamental pattern of loops and list building—two essential Python skills! Ready to tackle the next challenge?
 
-This is called a "loop with accumulation" - 
-we're gathering items one by one."""
+        → Continue to Puzzle 1B
+        """
     
     def execute_code(self, code: str) -> PuzzleResult:
         """Execute the code and check result."""
@@ -108,9 +104,9 @@ we're gathering items one by one."""
     def get_alex_hint(self) -> str:
         """Return helpful hints."""
         hints = [
-            "💡 Alex: We need a loop! Start with 'for' to go through each student.",
-            "💡 Alex: The pattern is: for [item] in [collection]: - what goes where?",
-            "💡 Alex: To add items to a list, use .append() - it's a method, so don't forget parentheses!",
-            "💡 Alex: Structure: for student in students: then attendance.append(student)",
+            "Alex: We need a loop! Start with 'for' to go through each student.",
+            "Alex: The pattern is: for [item] in [collection]: - what goes where?",
+            "Alex: To add items to a list, use .append() - it's a method, so don't forget parentheses!",
+            "Alex: Structure: for student in students: then attendance.append(student)",
         ]
         return hints[min(self.attempts, len(hints) - 1)]

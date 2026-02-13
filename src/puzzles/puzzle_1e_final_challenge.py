@@ -93,10 +93,10 @@ These are the THREE most common bugs from puzzles 1A-1D!"""
     def get_alex_hint(self) -> str:
         """Return a helpful hint from Alex."""
         hints = [
-            "💡 Alex: \"This is the final test! There are THREE bugs here - one from each puzzle type!\"",
-            "💡 Alex: \"Hint 1: Look for = where you should use == (comparison, not assignment)\"",
-            "💡 Alex: \"Hint 2: Look for = where you should use .append() (building a list)\"",
-            "💡 Alex: \"All three bugs: Line 10 needs ==, Line 11 needs .append(), Line 17 needs ==\"",
+            "Alex: \"This is the final test! There are THREE bugs here - one from each puzzle type!\"",
+            "Alex: \"Hint 1: Look for = where you should use == (comparison, not assignment)\"",
+            "Alex: \"Hint 2: Look for = where you should use .append() (building a list)\"",
+            "Alex: \"All three bugs: Line 10 needs ==, Line 11 needs .append(), Line 17 needs ==\"",
         ]
         return hints[min(self.attempts, len(hints) - 1)]
     

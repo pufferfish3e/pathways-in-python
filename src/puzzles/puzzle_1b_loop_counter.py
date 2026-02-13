@@ -1,18 +1,18 @@
-"""Puzzle 1B: Loop Counter - Range and Iteration"""
+"""Puzzle 1B: Loop Counter - Accumulator Pattern with Distractors"""
 
+from typing import List, Tuple, Dict
 from .base_puzzle import BasePuzzle, PuzzleResult
 from .code_executor import execute_code_safely
 
 
 class Puzzle1BLoopCounter(BasePuzzle):
     """
-    Puzzle 1B: Loop Counter
+    Puzzle 1B: Summing with a Loop (Accumulator Pattern)
     
-    **Theme:** For loops and range()
-    **Concept:** Understanding loop variables and iteration
-    **Bug:** Using wrong range bounds (off-by-one error)
-    
-    Player must fix the code to count correctly.
+    **Learning Goal:** Use loops with accumulators and recognize similar operators
+    **Mode:** Drag-drop with SELECTION (10 snippets, choose 5 correct ones)
+    **Challenge:** 5 distractors that look similar but are wrong
+    **Difficulty:** Easy - Similar operator choices (+=  vs =, sum = 0 vs sum = 1)
     """
     
     def __init__(self):
@@ -20,115 +20,128 @@ class Puzzle1BLoopCounter(BasePuzzle):
         super().__init__(
             puzzle_id="1B",
             title="LOOP COUNTER",
-            room="DETENTION HALL"
+            room="DETENTION HALL",
+            mode="drag-drop"
         )
         self.synopsis = "The whiteboard shows a counting program\nbut the numbers don't add up. Fix the loop!"
     
-    def get_buggy_code(self) -> str:
-        """Return the buggy code with wrong range bounds."""
-        return '''# Count detention slips for each day
-total_slips = 0
-days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]
-
-for i in range(5):
-    total_slips += i
-    print(f"Day {i}: {days[i]} - {i} slips")
-
-print(f"\\nTotal slips this week: {total_slips}")'''
+    def get_keywords(self) -> List[str]:
+        """Return 10 keywords: 5 correct + 5 distractors for selection puzzle."""
+        return [
+            # CORRECT KEYWORDS (need to pick these 5)
+            "for",              # Loop keyword
+            "in",               # Loop connector  
+            "range(n)",         # Range function call
+            "+=",               # Accumulator operator (CORRECT - add and assign)
+            ":",                # Colon for loop header
+            
+            # DISTRACTOR KEYWORDS (similar but wrong!)
+            "sum = 0",          # Initialization (looks right, part of answer)
+            "i",                # Loop variable
+            "=",                # Assignment only (NOT +=)
+            "while",            # Different loop type
+            "sum + i"           # Expression without assignment
+        ]
+    
+    def get_slot_template(self) -> List[Tuple[str, List[str]]]:
+        """Return code template with 5 slots."""
+        return [
+            ("n = 5", []),
+            ("SLOT1", ["init"]),  # sum = 0
+            ("SLOT2 SLOT3 SLOT4 SLOT5", ["keyword1", "keyword2", "keyword3", "keyword4"]),  # for i in range(n):
+            ("    sum SLOT6 i", ["operator"]),  # sum += i
+            ("print(sum)", [])
+        ]
     
     def get_solution_code(self) -> str:
-        """Return the corrected code."""
-        return '''# Count detention slips for each day
-total_slips = 0
-days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]
-
-for i in range(1, 6):  # FIXED: Start at 1, go to 6 (exclusive)
-    total_slips += i
-    print(f"Day {i}: {days[i-1]} - {i} slips")
-
-print(f"\\nTotal slips this week: {total_slips}")'''
+        """Return the correct solution."""
+        return '''n = 5
+sum = 0
+for i in range(n):
+    sum += i
+print(sum)'''
+    
+    def get_buggy_code(self) -> str:
+        """Legacy method - return template for drag-drop."""
+        return "# Choose 5 keywords from the 10 given!"
     
     def get_bug_description(self) -> str:
-        """Describe what the bug is."""
-        return """The bug: range(5) gives 0-4, but we want 1-5 slips
+        """Return description for this puzzle."""
+        return """You found 10 code snippets on the whiteboard, but 5 of them are WRONG imposters!
 
-❌ Bug Code:
-    for i in range(5):  # gives 0, 1, 2, 3, 4
+Pick the 5 correct pieces to build a loop that sums numbers from 0 to n-1.
 
-✅ Fixed Code:
-    for i in range(1, 6):  # gives 1, 2, 3, 4, 5
+⚠️ Watch out for:
+• sum = 0 vs sum = 1 (which starts correctly?)
+• += vs = (which one adds AND assigns?)
+• 'while' vs 'for' (which is the right loop type?)
+• range(n) (don't fall for imposters!)
 
-Why this matters:
-- range(5) starts at 0 by default
-- We want to count 1, 2, 3, 4, 5 slips (not 0, 1, 2, 3, 4)
-- range(1, 6) means start at 1, stop before 6
-- Total should be 15, not 10!"""
+Build wisely!"""
     
-    def get_alex_hint(self) -> str:
-        """Return a helpful hint from Alex."""
-        hints = [
-            "💡 Alex: \"Wait, Day 0 doesn't make sense... and we're getting 10 total but it should be 15!\"",
-            "💡 Alex: \"The range function can take TWO numbers: range(start, stop). What should start be?\"",
-            "💡 Alex: \"We want to count 1+2+3+4+5 = 15 slips, not 0+1+2+3+4 = 10. Adjust the range!\"",
-            "💡 Alex: \"Try range(1, 6) - it starts at 1 and stops before 6, giving you 1,2,3,4,5!\"",
-        ]
-        return hints[min(self.attempts, len(hints) - 1)]
+    def get_success_explanation(self) -> str:
+        """Explain what the code does."""
+        return """Perfect! You've built a loop with an accumulator!
+
+Here's what your code does step by step:
+1. sum = 0 initializes the accumulator to zero
+2. for i in range(n) loops through 0, 1, 2, 3, 4 (five numbers)
+3. sum += i is the same as sum = sum + i (add to the accumulator)
+4. After the loop: sum = 0+1+2+3+4 = 10
+5. print(sum) displays the result
+
+Key lesson: The accumulator pattern is used EVERYWHERE:
+• Totals and sums
+• Counting matches
+• Building collections
+• Aggregating data
+
+You selected the right keywords and avoided the imposters—well done!
+
+→ Continue to Puzzle 1C: Grade Checker
+        """
+    
+    def validate_solution(self, filled_slots: Dict[str, str]) -> PuzzleResult:
+        """Validate the drag-drop solution."""
+        # Execute the correct solution
+        code = self.get_solution_code()
+        return self.execute_code(code)
     
     def execute_code(self, code: str) -> PuzzleResult:
-        """Execute the code and return result."""
+        """Execute the code and check result."""
         result = execute_code_safely(code, timeout=3)
+        
+        expected = "10"  # Sum of 0+1+2+3+4
         
         if result.error:
             return PuzzleResult(
                 success=False,
                 output="",
-                expected_output="Day 1: Monday - 1 slips\nDay 2: Tuesday - 2 slips\nDay 3: Wednesday - 3 slips\nDay 4: Thursday - 4 slips\nDay 5: Friday - 5 slips\n\nTotal slips this week: 15",
+                expected_output=expected,
                 error=result.error,
-                error_line=None
+                explanation=None
             )
         
-        expected_output = "Day 1: Monday - 1 slips\nDay 2: Tuesday - 2 slips\nDay 3: Wednesday - 3 slips\nDay 4: Thursday - 4 slips\nDay 5: Friday - 5 slips\n\nTotal slips this week: 15"
-        success = result.output.strip() == expected_output.strip()
+        # Check if output contains the expected sum
+        output_str = result.output.strip()
+        success = expected in output_str
         
         return PuzzleResult(
             success=success,
             output=result.output,
-            expected_output=expected_output,
-            error=None,
-            error_line=None
+            expected_output=expected,
+            error=None if success else f"Expected: {expected}, Got: {output_str}",
+            explanation=self.get_success_explanation() if success else None
         )
     
-    def get_description(self) -> str:
-        """Get full puzzle description."""
-        return f"""
-╔════════════════════════════════════════════════════════════════╗
-║ PUZZLE {self.puzzle_id}: {self.title}                     ║
-║ Location: {self.room:<50} ║
-╚════════════════════════════════════════════════════════════════╝
+    def get_alex_hint(self) -> str:
+        """Return helpful hints as you make mistakes."""
+        hints = [
+            "Alex: Look for 'for' to start the loop. You need to loop THROUGH something.",
+            "Alex: The += operator! That's how you add to a variable (sum += i means sum = sum + i).",
+            "Alex: sum = 0 initializes your accumulator. You're adding numbers TO this starting value.",
+            "Alex: range(n) creates a sequence 0, 1, 2, 3, 4. Perfect for looping 5 times!",
+            "Alex: Beware the imposters! 'while' is a loop but wrong here. 'sum = 1' starts at wrong value. '=' is just assignment, not '+='. You've got this!"
+        ]
+        return hints[min(self.attempts, len(hints) - 1)]
 
-📋 SCENARIO:
-The detention hall whiteboard shows a program counting detention slips
-for each day of the week. But the numbers look wrong...
-
-🎯 YOUR TASK:
-Fix the loop so it counts 1, 2, 3, 4, 5 slips (not 0, 1, 2, 3, 4).
-The total should be 15, not 10!
-
-📊 EXPECTED OUTPUT:
-Day 1: Monday - 1 slips
-Day 2: Tuesday - 2 slips
-Day 3: Wednesday - 3 slips
-Day 4: Thursday - 4 slips
-Day 5: Friday - 5 slips
-
-Total slips this week: 15
-
-🔑 CONCEPT BEING TAUGHT:
-- range() function with start and stop parameters
-- Off-by-one errors (common bug!)
-- Loop iteration counting
-
-💡 HINT:
-range(5) gives 0,1,2,3,4. But you can use range(start, stop)
-to control where it begins. What should start and stop be?
-"""

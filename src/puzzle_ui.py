@@ -1,5 +1,6 @@
 """UI components for displaying puzzles in-game."""
 
+import os
 import pygame
 from typing import Optional, Callable
 import re
@@ -38,9 +39,11 @@ class CodeEditor:
         self.edited_lines = {}  # Dict to track edited lines
         self.enable_syntax_highlight = True  # Toggle for syntax highlighting
         
-        # Load CRT terminal background image
+        # Load CRT terminal background image using absolute path
         try:
-            self.bg_image = pygame.image.load('assets/crt_terminal.png')
+            base_dir = os.path.dirname(os.path.dirname(__file__))
+            bg_path = os.path.join(base_dir, 'assets', 'crt_terminal.png')
+            self.bg_image = pygame.image.load(bg_path)
             self.bg_image = pygame.transform.scale(self.bg_image, (self.width, self.height))
         except (pygame.error, FileNotFoundError):
             self.bg_image = None
@@ -378,91 +381,109 @@ class GameRoomRenderer:
         self.object_sprites = self._load_object_sprites()
     
     def _load_player_sprites(self, gender='MALE'):
-        """Load player sprite images."""
+        """Load player sprite images using absolute path."""
         sprites = {
             'front': None,
             'left': [],
             'right': []
         }
         
-        base_path = f'assets/Character/Player/{gender}'
+        base_dir = os.path.dirname(os.path.dirname(__file__))
+        base_path = os.path.join(base_dir, 'assets', 'Character', 'Player', gender)
         
         try:
-            # Load front sprite
-            sprites['front'] = pygame.image.load(f'{base_path}/front.png')
-            sprites['front'] = pygame.transform.scale(sprites['front'], (32, 32))
+            # Load front sprite (scaled 1.5x from 32x32 to 48x48)
+            front_path = os.path.join(base_path, 'front.png')
+            sprites['front'] = pygame.image.load(front_path)
+            sprites['front'] = pygame.transform.scale(sprites['front'], (48, 48))
             
-            # Load walking animations
+            # Load walking animations (scaled 1.5x)
             for i in range(1, 5):
-                left = pygame.image.load(f'{base_path}/left{i}.png')
-                sprites['left'].append(pygame.transform.scale(left, (32, 32)))
+                left_path = os.path.join(base_path, f'left{i}.png')
+                left = pygame.image.load(left_path)
+                sprites['left'].append(pygame.transform.scale(left, (48, 48)))
                 
-                right = pygame.image.load(f'{base_path}/right{i}.png')
-                sprites['right'].append(pygame.transform.scale(right, (32, 32)))
+                right_path = os.path.join(base_path, f'right{i}.png')
+                right = pygame.image.load(right_path)
+                sprites['right'].append(pygame.transform.scale(right, (48, 48)))
         except (pygame.error, FileNotFoundError) as e:
             print(f"Warning: Could not load player sprites: {e}")
         
         return sprites
     
     def _load_alex_sprites(self):
-        """Load Alex (LLM) sprite images."""
+        """Load Alex (LLM) sprite images using absolute path."""
         sprites = {
             'front': None,
             'left': None,
             'right': None
         }
         
-        base_path = 'assets/Character/LLM'
+        base_dir = os.path.dirname(os.path.dirname(__file__))
+        base_path = os.path.join(base_dir, 'assets', 'Character', 'LLM')
         
         try:
-            sprites['front'] = pygame.image.load(f'{base_path}/LLM FRIEND CHARACTER.png')
-            sprites['front'] = pygame.transform.scale(sprites['front'], (32, 32))
+            front_path = os.path.join(base_path, 'LLM FRIEND CHARACTER.png')
+            sprites['front'] = pygame.image.load(front_path)
+            sprites['front'] = pygame.transform.scale(sprites['front'], (48, 48))
             
-            sprites['left'] = pygame.image.load(f'{base_path}/LLM FRIEND CHARACTER (LEFT).png')
-            sprites['left'] = pygame.transform.scale(sprites['left'], (32, 32))
+            left_path = os.path.join(base_path, 'LLM FRIEND CHARACTER (LEFT).png')
+            sprites['left'] = pygame.image.load(left_path)
+            sprites['left'] = pygame.transform.scale(sprites['left'], (48, 48))
             
-            sprites['right'] = pygame.image.load(f'{base_path}/LLM FRIEND CHARACTER (RIGHT).png')
-            sprites['right'] = pygame.transform.scale(sprites['right'], (32, 32))
+            right_path = os.path.join(base_path, 'LLM FRIEND CHARACTER (RIGHT).png')
+            sprites['right'] = pygame.image.load(right_path)
+            sprites['right'] = pygame.transform.scale(sprites['right'], (48, 48))
         except (pygame.error, FileNotFoundError) as e:
             print(f"Warning: Could not load Alex sprites: {e}")
         
         return sprites
     
     def _load_room_background(self, room_name: str):
-        """Load background image based on room name."""
+        """Load background image based on room name using absolute path."""
         bg_map = {
-            'LIBRARY': 'assets/floor/library floor.png',
-            'DETENTION HALL': 'assets/floor/detention hall.png',
-            'COMPUTER LAB': 'assets/floor/Computer Lab.png',
-            'MUSIC ROOM': 'assets/floor/Music Room.png',
-            'CHEMISTRY LAB': 'assets/floor/The Science (Chemistry) Lab.png'
+            'LIBRARY': ['floor', 'library floor.png'],
+            'DETENTION HALL': ['floor', 'detention hall.png'],
+            'COMPUTER LAB': ['floor', 'Computer Lab.png'],
+            'MUSIC ROOM': ['floor', 'Music Room.png'],
+            'CHEMISTRY LAB': ['floor', 'The Science (Chemistry) Lab.png']
         }
         
-        bg_path = bg_map.get(room_name)
-        if bg_path:
+        bg_parts = bg_map.get(room_name)
+        if bg_parts:
             try:
+                base_dir = os.path.dirname(os.path.dirname(__file__))
+                bg_path = os.path.join(base_dir, 'assets', bg_parts[0], bg_parts[1])
                 bg_image = pygame.image.load(bg_path)
                 return pygame.transform.scale(bg_image, (self.width, self.height))
             except (pygame.error, FileNotFoundError) as e:
-                print(f"Warning: Could not load room background '{bg_path}': {e}")
+                print(f"Warning: Could not load room background '{room_name}': {e}")
         
         return None
     
     def _load_object_sprites(self):
-        """Load object sprites for rooms."""
+        """Load object sprites for rooms using absolute path."""
         sprites = {}
+        
+        # Detention Hall objects
+        detention_objects = [
+            ('🔐 Digital Keypad', ['Puzzles', 'Detention Hall', 'digital keypad.png'], (80, 80)),
+        ]
         
         # Library objects
         library_objects = [
-            ('📚 Bookshelf', 'assets/Puzzles/Library/enchanted bookshelf.png', (64, 80)),
-            ('🗂️ Card Catalog', 'assets/Puzzles/Library/The Card Catalog Cabinet.png', (64, 64)),
-            ('📖 Podium', 'assets/Puzzles/Library/The Head Librarian\'s Podium.png', (64, 64)),
-            ('🛒 Return Cart', 'assets/Puzzles/Library/The Return Cart.png', (64, 64))
+            ('📚 Bookshelf', ['Puzzles', 'Library', 'enchanted bookshelf.png'], (64, 80)),
+            ('🗂️ Card Catalog', ['Puzzles', 'Library', 'The Card Catalog Cabinet.png'], (64, 64)),
+            ('📖 Podium', ['Puzzles', 'Library', 'The Head Librarian\'s Podium.png'], (64, 64)),
+            ('🛒 Return Cart', ['Puzzles', 'Library', 'The Return Cart.png'], (64, 64))
         ]
         
-        for obj_name, path, size in library_objects:
+        # Load all objects
+        base_dir = os.path.dirname(os.path.dirname(__file__))
+        for obj_name, path_parts, size in detention_objects + library_objects:
             try:
-                sprite = pygame.image.load(path)
+                full_path = os.path.join(base_dir, 'assets', *path_parts)
+                sprite = pygame.image.load(full_path)
                 sprites[obj_name] = pygame.transform.scale(sprite, size)
             except (pygame.error, FileNotFoundError) as e:
                 print(f"Warning: Could not load object sprite '{obj_name}': {e}")
@@ -1191,6 +1212,11 @@ class DragDropWorkspace:
         self.snippet_color = (70, 110, 90)
         self.border_color = (100, 150, 200)
         self.text_color = (220, 220, 220)
+        
+        # Button rects (initialized here, set properly in draw())
+        self.play_button_rect = None
+        self.help_button_rect = None
+        self.hint_button_rect = None
     
     def setup_puzzle(self, title: str, slot_names: list, available_snippets: list, puzzle_description: str = "", hint_text: str = ""):
         """Setup the workspace for a specific puzzle.
@@ -1221,7 +1247,7 @@ class DragDropWorkspace:
         chip_margin = 10
         padding = 20  # Padding inside chip
         start_x = self.x + 50
-        start_y = self.y + 100
+        start_y = self.y + 130  # Shifted down for better layout
         max_width = self.width - 100  # Available width for chips
         
         current_x = start_x
@@ -1366,6 +1392,42 @@ class DragDropWorkspace:
                 code_parts.append("")
         return "\n".join(code_parts)
     
+    def _tokenize_line(self, line: str) -> list:
+        """Tokenize a code line for syntax highlighting.
+        
+        Args:
+            line: Code line to tokenize
+            
+        Returns:
+            List of (token, token_type) tuples
+        """
+        import re
+        
+        keywords = {'for', 'in', 'print', 'students', 'attendance', 'def', 'return', 'class', 'if', 'else', 'while', 'append'}
+        tokens = []
+        
+        # Split while preserving operators and strings
+        pattern = r'''(\'[^\']*\'|\"[^\"]*\"|[=\[\]()]+|[a-zA-Z_][a-zA-Z0-9_]*|[0-9]+|[.,;:]|[\s]+)'''
+        parts = re.findall(pattern, line)
+        
+        for part in parts:
+            if not part:
+                continue
+            # Check if it's a string
+            if part[0] in ('"', "'"):
+                tokens.append((part, 'string'))
+            # Check if it's a keyword
+            elif part in keywords:
+                tokens.append((part, 'keyword'))
+            # Check if it's an operator
+            elif part in ('=', '[', ']', '(', ')', '.', ',', ':', ';'):
+                tokens.append((part, 'operator'))
+            # Default - identifier or number
+            else:
+                tokens.append((part, 'default'))
+        
+        return tokens
+    
     def draw(self, screen: pygame.Surface, mouse_pos):
         """Draw the workspace.
         
@@ -1405,7 +1467,7 @@ class DragDropWorkspace:
         # Puzzle info/synopsis below title
         puzzle_info = getattr(self, 'puzzle_description', '')
         if puzzle_info:
-            info_font = pygame.font.SysFont('segoeui,arial,helvetica', 13)
+            info_font = pygame.font.SysFont('segoeui,arial,helvetica', 16)
             # Word wrap the description
             words = puzzle_info.split(' ')
             lines = []
@@ -1426,7 +1488,7 @@ class DragDropWorkspace:
             # Render each line of the description (limit to 1-2 lines)
             for i, line in enumerate(lines[:2]):
                 info_text = info_font.render(line, True, (150, 200, 220))
-                workspace_surface.blit(info_text, (50, 55 + i * 18))
+                workspace_surface.blit(info_text, (50, 65 + i * 18))
         
         # Play button (top right) - Execute solution - compact for icon only
         play_button_width = 50
@@ -1450,17 +1512,14 @@ class DragDropWorkspace:
                         (play_button_x, play_button_y, play_button_width, play_button_height), 
                         2, border_radius=8)
         
-        # Play icon (no text)
-        play_icon = self.font_emoji.render("▶", True, (255, 255, 255))
-        icon_rect = play_icon.get_rect(center=(play_button_x + play_button_width // 2, play_button_y + play_button_height // 2))
-        workspace_surface.blit(play_icon, icon_rect)
+        # Play icon - use text instead of emoji
+        play_text = self.font_code.render("Run", True, (255, 255, 255))
+        play_text_rect = play_text.get_rect(center=(play_button_x + play_button_width // 2, play_button_y + play_button_height // 2))
+        workspace_surface.blit(play_text, play_text_rect)
         
         # Store button rect for click detection
         self.play_button_rect = play_button_rect
         
-        # Instructions
-        inst = self.font_slot.render("Click keywords to fill slots • Use UP/DOWN arrows to scroll", True, (180, 180, 180))
-        workspace_surface.blit(inst, (20, 95))
         
         # Draw keyword chips at top (with scrolling)
         keyword_area_height = 150  # Visible area for keywords
@@ -1472,7 +1531,7 @@ class DragDropWorkspace:
                                     chip["rect"].width, chip["rect"].height)
             
             # Skip if outside visible area
-            if local_rect.y < 80 or local_rect.y > 80 + keyword_area_height:
+            if local_rect.y < 115 or local_rect.y > 115 + keyword_area_height:
                 continue
             
             # Check if hovering over this chip (account for scroll)
@@ -1501,23 +1560,29 @@ class DragDropWorkspace:
             text_rect = keyword_text.get_rect(center=(local_rect.centerx, local_rect.centery))
             workspace_surface.blit(keyword_text, text_rect)
         
-        # Draw scroll indicators if needed
+        # Draw scroll indicators if needed (with text instead of emoji)
         if self.scroll_offset > 0:
-            # Can scroll up - show up arrow
-            up_arrow = self.font_emoji.render("▲", True, (150, 200, 255))
-            workspace_surface.blit(up_arrow, (self.width - 40, 85))
+            # Can scroll up - show text indicator
+            up_text = self.font_code.render("^ more above", True, (150, 200, 255))
+            workspace_surface.blit(up_text, (self.width - 140, 115))
         
         if self.scroll_offset < self.max_scroll - 100:
-            # Can scroll down - show down arrow
-            down_arrow = self.font_emoji.render("▼", True, (150, 200, 255))
-            workspace_surface.blit(down_arrow, (self.width - 40, 215))
+            # Can scroll down - show text indicator
+            down_text = self.font_code.render("v more below", True, (150, 200, 255))
+            workspace_surface.blit(down_text, (self.width - 140, 250))
         
-        # Draw template with fillable slots
-        template_y = 200
+        # Draw template with fillable slots (with syntax highlighting)
+        template_y = 260
         line_height = 35
         
-        temp_text = self.font_slot.render("Code Template (filled so far):", True, (200, 200, 200))
-        workspace_surface.blit(temp_text, (50, template_y - 30))
+        # Syntax highlighting colors
+        keyword_color = (100, 200, 255)  # Blue for keywords
+        string_color = (150, 255, 100)   # Green for strings
+        operator_color = (255, 150, 150) # Red for operators
+        default_color = (180, 220, 180)  # Default color
+        
+        # Keywords to highlight
+        keywords = {'for', 'in', 'print', 'students', 'attendance', 'def', 'return', 'class', 'if', 'else', 'while'}
         
         # Track global slot index across all lines
         global_slot_index = 1
@@ -1531,14 +1596,28 @@ class DragDropWorkspace:
                 placeholder = f"SLOT{global_slot_index}"
                 if slot_name in self.filled_slots:
                     keyword = self.filled_slots[slot_name]
-                    line = line.replace(placeholder, keyword)  # No brackets
+                    line = line.replace(placeholder, keyword)
                 else:
                     line = line.replace(placeholder, "___")
                 global_slot_index += 1
             
-            # Render the line
-            line_text =self.font_code.render(line, True, (180, 220, 180))
-            workspace_surface.blit(line_text, (50, y_pos))
+            # Tokenize and highlight the line
+            x_offset = 50
+            tokens = self._tokenize_line(line)
+            for token, token_type in tokens:
+                # Determine color based on token type
+                if token_type == 'keyword':
+                    color = keyword_color
+                elif token_type == 'string':
+                    color = string_color
+                elif token_type == 'operator':
+                    color = operator_color
+                else:
+                    color = default_color
+                
+                token_text = self.font_code.render(token, True, color)
+                workspace_surface.blit(token_text, (x_offset, y_pos))
+                x_offset += token_text.get_width()
         
         # Help button to view puzzle description (bigger font)
         help_button_y = template_y + len(getattr(self, 'slot_template', [])) * line_height + 15
@@ -1556,10 +1635,10 @@ class DragDropWorkspace:
         )
         
         # Draw help button with hover effect (bigger font)
-        is_hovering_help = self.help_button_rect.collidepoint(mouse_pos)
-        help_color = (200, 230, 255) if is_hovering_help else (150, 200, 255)
-        help_text = help_font_button.render("[?] Puzzle Info", True, help_color)
-        workspace_surface.blit(help_text, (help_button_x, help_button_y))
+        # is_hovering_help = self.help_button_rect.collidepoint(mouse_pos)
+        # help_color = (200, 230, 255) if is_hovering_help else (150, 200, 255)
+        # help_text = help_font_button.render("[?] Puzzle Info", True, help_color)
+        # workspace_surface.blit(help_text, (help_button_x, help_button_y))
         
         # Draw help panel if visible (no background/border, just text)
         if getattr(self, 'show_help', False):

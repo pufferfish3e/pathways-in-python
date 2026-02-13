@@ -77,10 +77,10 @@ Why this matters:
     def get_alex_hint(self) -> str:
         """Return a helpful hint from Alex."""
         hints = [
-            "💡 Alex: \"Two infinite loops! Both row AND col aren't incrementing properly!\"",
-            "💡 Alex: \"This is a nested loop - we have TWO counters. Each one needs to increment correctly!\"",
-            "💡 Alex: \"Check lines 6 and 7. BOTH are missing the = to make them proper increments!\"",
-            "💡 Alex: \"Remember everything we learned: both row += 1 and col += 1 are needed for nested loops to work!\"",
+            "Alex: \"Two infinite loops! Both row AND col aren't incrementing properly!\"",
+            "Alex: \"This is a nested loop - we have TWO counters. Each one needs to increment correctly!\"",
+            "Alex: \"Check lines 6 and 7. BOTH are missing the = to make them proper increments!\"",
+            "Alex: \"Remember everything we learned: both row += 1 and col += 1 are needed for nested loops to work!\"",
         ]
         return hints[min(self.attempts, len(hints) - 1)]
     

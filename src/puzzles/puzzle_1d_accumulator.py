@@ -75,10 +75,10 @@ Why this matters:
     def get_alex_hint(self) -> str:
         """Return a helpful hint from Alex."""
         hints = [
-            "💡 Alex: \"Hmm, Python says 'total_score' is not defined. We're trying to use it before creating it!\"",
-            "💡 Alex: \"When you use +=, Python reads the old value first. But there IS no old value yet!\"",
-            "💡 Alex: \"The accumulator pattern: Start at 0, then add each value. You're missing the 'start at 0' part!\"",
-            "💡 Alex: \"Add this line BEFORE the loop: total_score = 0\"",
+            "Alex: \"Hmm, Python says 'total_score' is not defined. We're trying to use it before creating it!\"",
+            "Alex: \"When you use +=, Python reads the old value first. But there IS no old value yet!\"",
+            "Alex: \"The accumulator pattern: Start at 0, then add each value. You're missing the 'start at 0' part!\"",
+            "Alex: \"Add this line BEFORE the loop: total_score = 0\"",
         ]
         return hints[min(self.attempts, len(hints) - 1)]
     

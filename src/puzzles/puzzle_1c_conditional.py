@@ -75,10 +75,10 @@ Why this matters:
     def get_alex_hint(self) -> str:
         """Return a helpful hint from Alex."""
         hints = [
-            "💡 Alex: \"Hold on... Charlie got 45 but the code says he passed? That can't be right!\"",
-            "💡 Alex: \"Look at the if statement. The = symbol is for ASSIGNMENT. We need COMPARISON!\"",
-            "💡 Alex: \"Comparison operators: == (equals), != (not equals), > (greater), >= (greater or equal)...\"",
-            "💡 Alex: \"Use >= to check if score is at least 60. That's the comparison operator you need!\"",
+            "Alex: \"Hold on... Charlie got 45 but the code says he passed? That can't be right!\"",
+            "Alex: \"Look at the if statement. The = symbol is for ASSIGNMENT. We need COMPARISON!\"",
+            "Alex: \"Comparison operators: == (equals), != (not equals), > (greater), >= (greater or equal)...\"",
+            "Alex: \"Use >= to check if score is at least 60. That's the comparison operator you need!\"",
         ]
         return hints[min(self.attempts, len(hints) - 1)]
     
