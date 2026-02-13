@@ -20,45 +20,30 @@ class Puzzle1AAttendance(BasePuzzle):
             puzzle_id="1A",
             title="ATTENDANCE TRACKER",
             room="DETENTION HALL",
-            mode="drag-drop"
+            mode="free-coding"
         )
-        self.synopsis = """
-        Help Alex track student attendance! Collect keywords and drag them to build the loop."""
+        self.synopsis = """COMMAND: Complete the attendance loop!
+        Alex needs to add all students to the attendance list. 
+        Fix the loop so it correctly appends each student name.
+        """
     
     def get_keywords(self) -> List[str]:
-        """Return keywords to collect for this puzzle."""
-        return [
-            "for",           # Loop keyword
-            "student",       # Loop variable
-            "in",            # Loop connector
-            "students",      # Iterable
-            ":",             # Colon
-            ".append",       # Method
-            "(",             # Opening paren
-            ")"              # Closing paren
-        ]
+        """Return keywords (held for compatibility)."""
+        return []
     
     def get_slot_template(self) -> List[Tuple[str, List[str]]]:
-        """Return code template with slots."""
-        return [
-            ("students = ['Alice', 'Bob', 'Charlie']", []),
-            ("attendance = []", []),
-            ("SLOT1 SLOT2 SLOT3 SLOT4SLOT5", ["for_keyword", "loop_var", "in_keyword", "iterable", "colon"]),
-            ("    attendanceSLOT6SLOT7studentSLOT8", ["method", "open_paren", "close_paren"]),
-            ("print(attendance)", [])
-        ]
-    
-    def get_solution_code(self) -> str:
-        """Return the correct solution."""
-        return '''students = ['Alice', 'Bob', 'Charlie']
-attendance = []
-for student in students:
-    attendance.append(student)
-print(attendance)'''
+        """Return empty template for free-coding."""
+        return []
     
     def get_buggy_code(self) -> str:
-        """Legacy method - return empty template for drag-drop."""
-        return "# Drag keywords to fill the blanks!"
+        """Return the buggy code for the user to fix."""
+        return '''students = ['Alice', 'Bob', 'Charlie']
+attendance = []
+
+for student in students
+    attendance.appnd(student)
+
+print(attendance)'''
     
     def get_bug_description(self) -> str:
         """Return description for this puzzle."""
