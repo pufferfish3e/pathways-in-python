@@ -51,7 +51,7 @@ FONT_UI_PATH = 'fonts/SNPro-VariableFont_wght.ttf'  # UI, dialogs, instructions
 FONT_CODE_PATH = 'fonts/HackNerdFont-Regular.ttf'
 FONT_SIZE_LARGE = 156
 FONT_SIZE_SMALL = 84
-FONT_SIZE_CODE = 22  # Increased for better readability
+FONT_SIZE_CODE = 16  # Reduced for better fit in terminal
 
 # UI Font sizes
 FONT_SIZE_ROOM_TITLE = 32

@@ -6,6 +6,7 @@ from ..constants import *
 from ..puzzles import (
     Puzzle1AAttendance,
     Puzzle2ABookSorting,
+    Puzzle3AContamination,
 )
 
 
@@ -27,10 +28,10 @@ class LevelSelectState(BaseState):
             'first_puzzle': Puzzle2ABookSorting,
         },
         3: {
-            'name': 'SCIENCE LAB',
-            'concept': 'Boolean Logic',
+            'name': 'CHEMISTRY LAB',
+            'concept': 'Binary Search',
             'puzzles': 5,
-            'first_puzzle': None,  # Not implemented yet
+            'first_puzzle': Puzzle3AContamination,
         },
         4: {
             'name': 'MUSIC ROOM',

@@ -11,6 +11,7 @@ from .puzzle_2b_candle_lighting import Puzzle2BCandleLighting
 from .puzzle_2c_bookshelf import Puzzle2CBookshelf
 from .puzzle_2d_card_catalog import Puzzle2DCardCatalog
 from .puzzle_2e_master_archive import Puzzle2EMasterArchive
+from .puzzle_3a_contamination import Puzzle3AContamination
 
 __all__ = [
     'BasePuzzle',
@@ -25,4 +26,5 @@ __all__ = [
     'Puzzle2CBookshelf',
     'Puzzle2DCardCatalog',
     'Puzzle2EMasterArchive',
+    'Puzzle3AContamination',
 ]

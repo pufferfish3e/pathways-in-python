@@ -11,7 +11,8 @@ from ..puzzles import (
     Puzzle1AAttendance, Puzzle1BLoopCounter, Puzzle1CConditional, 
     Puzzle1DAccumulator, Puzzle1EFinalChallenge,
     Puzzle2ABookSorting, Puzzle2BCandleLighting, Puzzle2CBookshelf, 
-    Puzzle2DCardCatalog, Puzzle2EMasterArchive
+    Puzzle2DCardCatalog, Puzzle2EMasterArchive,
+    Puzzle3AContamination
 )
 from ..llm_integration import LLMPuzzleAssistant
 from ..snippet_system import SnippetInventory, SnippetLibrary, CollectibleSnippet
@@ -68,7 +69,11 @@ class PuzzleState(BaseState):
         self.font_small = pygame.font.SysFont('segoeui,arial,helvetica', 20)
         self.font_synopsis = pygame.font.SysFont('segoeui,arial,helvetica', 16) 
         self.font_instructions = pygame.font.SysFont('segoeui,arial,helvetica', 18)
-        self.font_emoji = pygame.font.SysFont('segoeuiemoji,applegothic,notocoloremoji', 20)
+        try:
+            self.font_emoji = pygame.font.SysFont('segoeuiemoji,applegothic,notocoloremoji', 20)
+        except:
+            # Fallback to regular font if emoji font fails
+            self.font_emoji = pygame.font.SysFont('segoeui,arial,helvetica', 20)
         
         # State tracking
         self.puzzle_solved = False
@@ -118,7 +123,7 @@ class PuzzleState(BaseState):
         self.object_puzzle_map = {
             # Level 1: Detention Hall
             "🔐 Digital Keypad": "1A",
-            "� Digital Keypad": "1A",
+            " Digital Keypad": "1A",
             "💻 Terminal": "1B",
             "🗄️ Cabinet": "1C",
             "📚 Desk": "1D",
@@ -129,12 +134,15 @@ class PuzzleState(BaseState):
             "📖 Reading Table": "2C",
             "🗂️ Card Catalog": "2D",
             "🚪 Master Archive": "2E",
+            # Level 3: Chemistry Lab
+            "🧪 Chemical Station": "3A",
         }
         
         # Room puzzle definitions
         self.room_puzzles = {
             "LIBRARY": ["2A", "2B", "2C", "2D", "2E"],
             "DETENTION HALL": ["1A", "1B", "1C", "1D", "1E"],
+            "CHEMISTRY LAB": ["3A"],
         }
         
         # Track edited code per object
@@ -297,9 +305,25 @@ class PuzzleState(BaseState):
             self._setup_detention_room()
         elif self.puzzle.room == "LIBRARY":
             self._setup_library_room()
+        elif self.puzzle.room == "CHEMISTRY LAB":
+            self._setup_chemistry_lab()
         else:
             # Default setup
             self._setup_detention_room()
+    
+    def _setup_chemistry_lab(self):
+        """Setup the chemistry lab room layout."""
+        # Main station using sprite-compatible name
+        self.room_renderer.add_object(2, 2, "🧪 Chemical Station", (50, 200, 100))
+        
+        # Add NPCs
+        self.room_renderer.add_npc(1, 3, "Alex 🤖")
+        
+        # Set player starting position
+        self.room_renderer.set_player_pos(
+            self.room_renderer.width // 2, 
+            self.room_renderer.height - 100
+        )
     
     def _setup_detention_room(self):
         """Setup the detention hall room layout."""
@@ -1094,7 +1118,9 @@ class PuzzleState(BaseState):
                 "2B": Puzzle2BCandleLighting,
                 "2C": Puzzle2CBookshelf,
                 "2D": Puzzle2DCardCatalog,
-                "2E": Puzzle2EMasterArchive
+                "2E": Puzzle2EMasterArchive,
+                # Level 3: Chemistry Lab
+                "3A": Puzzle3AContamination
             }
             
             puzzle_class = puzzle_map.get(puzzle_id)
@@ -1379,6 +1405,7 @@ class PuzzleState(BaseState):
         puzzle_sequences = {
             "DETENTION HALL": ["1A", "1B", "1C", "1D", "1E"],
             "LIBRARY": ["2A", "2B", "2C", "2D", "2E"],
+            "CHEMISTRY LAB": ["3A"],
         }
         
         room = self.puzzle.room
@@ -1453,7 +1480,9 @@ class PuzzleState(BaseState):
             "2B": Puzzle2BCandleLighting,
             "2C": Puzzle2CBookshelf,
             "2D": Puzzle2DCardCatalog,
-            "2E": Puzzle2EMasterArchive
+            "2E": Puzzle2EMasterArchive,
+            # Level 3: Chemistry Lab
+            "3A": Puzzle3AContamination
         }
         
         puzzle_class = puzzle_map.get(puzzle_id)
@@ -1954,9 +1983,13 @@ class PuzzleState(BaseState):
                         (2, 2, hud_width - 4, hud_height - 4), 2, border_radius=11)
         
         # Quest icon and title
-        icon_font = pygame.font.SysFont('segoeuiemoji,applegothic,notocoloremoji', 20)
-        icon = icon_font.render("📋", True, (180, 220, 255))
-        hud_surface.blit(icon, (15, 12))
+        try:
+            icon_font = pygame.font.SysFont('segoeuiemoji,applegothic,notocoloremoji', 20)
+            icon = icon_font.render("📋", True, (180, 220, 255))
+            hud_surface.blit(icon, (15, 12))
+        except:
+            # Fallback if emoji font fails
+            pass
         
         title_font = pygame.font.SysFont('segoeui,arial,helvetica', 13, bold=True)
         title_text = title_font.render("QUEST", True, (160, 200, 255))

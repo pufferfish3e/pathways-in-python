@@ -454,10 +454,14 @@ class GameRoomRenderer:
             try:
                 base_dir = os.path.dirname(os.path.dirname(__file__))
                 bg_path = os.path.join(base_dir, 'assets', bg_parts[0], bg_parts[1])
+                print(f"[ROOM] Loading background: {bg_path}")
                 bg_image = pygame.image.load(bg_path)
-                return pygame.transform.scale(bg_image, (self.width, self.height))
-            except (pygame.error, FileNotFoundError) as e:
+                print(f"[ROOM] Background loaded successfully, scaling to {self.width}x{self.height}")
+                scaled_image = pygame.transform.scale(bg_image, (self.width, self.height))
+                return scaled_image
+            except (pygame.error, FileNotFoundError, Exception) as e:
                 print(f"Warning: Could not load room background '{room_name}': {e}")
+                print(f"[ROOM] Using fallback grid background")
         
         return None
     
@@ -586,9 +590,13 @@ class GameRoomRenderer:
                                (self.x + self.width, self.y + i), 1)
         
         # Room title overlay
-        font = pygame.font.Font(None, FONT_SIZE_ROOM_TITLE)
-        title = font.render(self.room_name, True, (100, 150, 255))
-        screen.blit(title, (self.x + 10, self.y + 10))
+        try:
+            font = pygame.font.Font(None, FONT_SIZE_ROOM_TITLE)
+            title = font.render(self.room_name, True, (100, 150, 255))
+            screen.blit(title, (self.x + 10, self.y + 10))
+        except:
+            # Skip title if font rendering fails
+            pass
         
         # Draw objects as rectangles or sprites
         for grid_x, grid_y, name, color in self.room_objects:

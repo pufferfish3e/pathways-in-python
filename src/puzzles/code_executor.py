@@ -77,6 +77,7 @@ def _run_code_in_process(code: str, result_queue: Queue, timeout: int = 3):
                     'True': True,
                     'False': False,
                     'None': None,
+                    '__import__': __import__,
                 }
             }
             
@@ -224,6 +225,7 @@ def execute_code_simple(code: str, timeout: int = 2) -> CodeExecutionResult:
                     'True': True,
                     'False': False,
                     'None': None,
+                    '__import__': __import__,
                 }
             }
             
