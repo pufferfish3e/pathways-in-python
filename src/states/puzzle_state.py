@@ -11,6 +11,9 @@ from ..constants import *
 from ..puzzles import (
     Puzzle1AAttendance, Puzzle1BLoopCounter, Puzzle1CConditional, 
     Puzzle1DAccumulator, Puzzle1EFinalChallenge,
+    Puzzle2ABookSorting, Puzzle2BCandleLighting, Puzzle2CBookshelf, 
+    Puzzle2DCardCatalog, Puzzle2EMasterArchive,
+    Puzzle3AContamination,
     Puzzle2ABookSorting,
     Puzzle3AContamination
 )
@@ -140,6 +143,8 @@ class PuzzleState(BaseState):
             "📖 Reading Table": "2C",
             "🗂️ Card Catalog": "2D",
             "🚪 Master Archive": "2E",
+            # Level 3: Chemistry Lab
+            "🧪 Chemical Station": "3A",
         }
         
         # Room puzzle definitions
@@ -1613,7 +1618,9 @@ class PuzzleState(BaseState):
                 "2B": Puzzle2BCandleLighting,
                 "2C": Puzzle2CBookshelf,
                 "2D": Puzzle2DCardCatalog,
-                "2E": Puzzle2EMasterArchive
+                "2E": Puzzle2EMasterArchive,
+                # Level 3: Chemistry Lab
+                "3A": Puzzle3AContamination
             }
             
             puzzle_class = puzzle_map.get(puzzle_id)
@@ -1898,6 +1905,7 @@ class PuzzleState(BaseState):
         puzzle_sequences = {
             "DETENTION HALL": ["1A", "1B", "1C", "1D", "1E"],
             "LIBRARY": ["2A", "2B", "2C", "2D", "2E"],
+            "CHEMISTRY LAB": ["3A"],
         }
         
         room = self.puzzle.room
@@ -1977,7 +1985,9 @@ class PuzzleState(BaseState):
             "2B": Puzzle2BCandleLighting,
             "2C": Puzzle2CBookshelf,
             "2D": Puzzle2DCardCatalog,
-            "2E": Puzzle2EMasterArchive
+            "2E": Puzzle2EMasterArchive,
+            # Level 3: Chemistry Lab
+            "3A": Puzzle3AContamination
         }
         
         puzzle_class = puzzle_map.get(puzzle_id)
