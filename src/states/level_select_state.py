@@ -6,7 +6,6 @@ from ..constants import *
 from ..puzzles import (
     Puzzle1AAttendance,
     Puzzle2ABookSorting,
-    Puzzle3AChemistryLab,
 )
 
 
@@ -17,8 +16,8 @@ class LevelSelectState(BaseState):
     LEVELS = {
         1: {
             'name': 'DETENTION HALL',
-            'concept': 'Lists & Comparison',
-            'puzzles': 1,  # Will be 5 when all detention puzzles are added
+            'concept': 'Lists & Loops & Logic',
+            'puzzles': 5,
             'first_puzzle': Puzzle1AAttendance,
         },
         2: {
@@ -29,9 +28,9 @@ class LevelSelectState(BaseState):
         },
         3: {
             'name': 'SCIENCE LAB',
-            'concept': 'Binary Search',
+            'concept': 'Boolean Logic',
             'puzzles': 5,
-            'first_puzzle': Puzzle3AChemistryLab,
+            'first_puzzle': None,  # Not implemented yet
         },
         4: {
             'name': 'MUSIC ROOM',
@@ -56,7 +55,10 @@ class LevelSelectState(BaseState):
         self.font_card = pygame.font.Font(FONT_PATH, FONT_SIZE_LEVEL_CARD)
         self.font_info = pygame.font.Font(FONT_UI_PATH, FONT_SIZE_LEVEL_INFO)
         self.font_small = pygame.font.Font(FONT_UI_PATH, 16)
-        self.font_emoji_small = pygame.font.SysFont("segoe-ui-emoji", 20)  # Fallback for emojis
+        
+        # System font for emoji support
+        self.font_emoji = pygame.font.SysFont('segoeuiemoji,applegothic,notocoloremoji', 64)
+        self.font_emoji_small = pygame.font.SysFont('segoeuiemoji,applegothic,notocoloremoji', 24)
         
         # Selection state
         self.selected_level = 1
@@ -208,7 +210,7 @@ class LevelSelectState(BaseState):
         self.screen.blit(level_text, level_rect)
         
         # Draw status icon
-        icon_text = self.font_card.render(status_icon, True, WHITE)
+        icon_text = self.font_emoji.render(status_icon, True, WHITE)
         icon_rect = icon_text.get_rect(center=(x + width // 2, y + height // 2))
         self.screen.blit(icon_text, icon_rect)
         
@@ -253,10 +255,6 @@ class LevelSelectState(BaseState):
         else:
             status_text = "🔒 LOCKED - Complete previous levels"
             status_color = LEVEL_LOCKED
-        
-        status = self.font_info.render(status_text, True, status_color)
-        status_rect = status.get_rect(center=(self.width // 2, panel_y + 95))
-        self.screen.blit(status, status_rect)
         
         status = self.font_emoji_small.render(status_text, True, status_color)
         status_rect = status.get_rect(center=(self.width // 2, panel_y + 95))

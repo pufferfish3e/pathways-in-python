@@ -6,23 +6,13 @@
     3
   ],
   "puzzles_solved": {
-    "1A": true
+    "1A": false
   },
   "viewed_cutscenes": [
     "level_2_intro",
-    "level_3_intro",
     "level_1_intro"
   ],
   "player_character": "male",
   "first_time_player": false,
-  "collected_snippets": [
-    "1A_(",
-    "1A_)",
-    "1A_in",
-    "1A_.append",
-    "1A_students",
-    "1A_for",
-    "1A_student",
-    "1A_:"
-  ]
+  "collected_snippets": []
 }
