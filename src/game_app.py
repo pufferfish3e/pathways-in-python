@@ -3,8 +3,9 @@
 import pygame
 import sys
 from .constants import *
-from .states import MenuState, CutsceneState, GameState, PuzzleState
+from .states import MenuState, CutsceneState, GameState, PuzzleState, LevelSelectState
 from .puzzles import Puzzle1AAttendance
+from .save_manager import SaveManager
 
 
 class GameApp:
@@ -21,6 +22,9 @@ class GameApp:
         self.running = True
         self.fps = FPS
         
+        # Initialize save manager
+        self.save_manager = SaveManager()
+        
         # Track if player has played before (first time cutscene)
         self.has_played = False
         
@@ -29,6 +33,7 @@ class GameApp:
             GameStateEnum.MENU: MenuState(self),
             GameStateEnum.CUTSCENE: CutsceneState(self),
             GameStateEnum.GAME: GameState(self),
+            GameStateEnum.LEVEL_SELECT: LevelSelectState(self),
         }
         
         # Set initial state
