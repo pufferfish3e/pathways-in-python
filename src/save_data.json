@@ -1,19 +1,18 @@
 {
-  "completed_levels": [
-    1
-  ],
+  "completed_levels": [],
   "unlocked_levels": [
     1,
     2,
     3
   ],
   "puzzles_solved": {
-    "1A": true
+    "1A": false
   },
   "viewed_cutscenes": [
-    "level_2_intro",
-    "level_1_intro"
+    "level_1_intro",
+    "level_2_intro"
   ],
-  "player_character": "female",
-  "first_time_player": false
+  "player_character": "male",
+  "first_time_player": false,
+  "collected_snippets": []
 }

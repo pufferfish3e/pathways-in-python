@@ -268,7 +268,7 @@ class PuzzleConsole:
         self.is_error = False
         self.is_success = False
         self.last_output = ""  # Track last output for AI hint context
-        self.font_mono = pygame.font.Font(None, FONT_SIZE_CONSOLE_OUTPUT)
+        self.font_mono = pygame.font.Font(None, 20)  # Increased from 14 to 20
         self.bg_color = (10, 20, 10)  # Deep green/black
         self.text_color = (0, 255, 0)  # Bright green
         self.error_color = (255, 100, 100)  # Red
@@ -675,7 +675,7 @@ class LockDisplay:
             
             # Lock symbol
             if self.lock_states[i]:
-                symbol = "✅"
+                symbol = "[DONE]"
                 color = (0, 255, 0)
             else:
                 symbol = "🔒"
@@ -861,3 +861,835 @@ class SpeechBubble:
         # Blit bubble to screen
         screen.blit(bubble_surface, (bubble_x, bubble_y))
 
+
+class SnippetInventoryUI:
+    """UI panel for displaying collected code snippets."""
+    
+    def __init__(self, x: int, y: int, width: int, height: int):
+        """Initialize the inventory UI.
+        
+        Args:
+            x: X position
+            y: Y position
+            width: Panel width
+            height: Panel height
+        """
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+        self.visible = False
+        self.scroll_offset = 0
+        self.selected_index = -1
+        self.show_detail = False
+        self.detail_snippet = None
+        
+        try:
+            self.font_title = pygame.font.Font(FONT_UI_PATH, 24)
+            self.font_snippet = pygame.font.Font(FONT_UI_PATH, 18)
+            self.font_code = pygame.font.Font(FONT_CODE_PATH, 14)
+        except:
+            self.font_title = pygame.font.Font(None, 24)
+            self.font_snippet = pygame.font.Font(None, 18)
+            self.font_code = pygame.font.Font(None, 14)
+        
+        # Colors
+        self.bg_color = (20, 20, 30, 240)
+        self.header_color = (40, 60, 80)
+        self.snippet_bg = (30, 40, 50)
+        self.snippet_selected = (50, 80, 100)
+        self.text_color = (220, 220, 220)
+        self.code_color = (100, 200, 150)
+        self.border_color = (80, 120, 160)
+    
+    def toggle(self):
+        """Toggle inventory visibility."""
+        self.visible = not self.visible
+    
+    def show(self):
+        """Show inventory."""
+        self.visible = True
+    
+    def hide(self):
+        """Hide inventory."""
+        self.visible = False
+        self.show_detail = False
+        self.detail_snippet = None
+    
+    def draw(self, screen: pygame.Surface, inventory):
+        """Draw the inventory panel.
+        
+        Args:
+            screen: Surface to draw on
+            inventory: SnippetInventory instance
+        """
+        if not self.visible:
+            return
+        
+        # Semi-transparent overlay
+        overlay = pygame.Surface((screen.get_width(), screen.get_height()), pygame.SRCALPHA)
+        overlay.fill((0, 0, 0, 180))
+        screen.blit(overlay, (0, 0))
+        
+        # Main panel
+        panel_surface = pygame.Surface((self.width, self.height), pygame.SRCALPHA)
+        panel_surface.fill(self.bg_color)
+        pygame.draw.rect(panel_surface, self.border_color, (0, 0, self.width, self.height), 3, border_radius=10)
+        
+        # Header
+        pygame.draw.rect(panel_surface, self.header_color, (0, 0, self.width, 60), border_radius=10)
+        title = self.font_title.render("📦 Code Snippet Inventory", True, self.text_color)
+        panel_surface.blit(title, (20, 15))
+        
+        # Count
+        count_text = f"{len(inventory.snippets)} collected"
+        count = self.font_snippet.render(count_text, True, (150, 200, 150))
+        panel_surface.blit(count, (self.width - 150, 20))
+        
+        # Snippets list
+        y_offset = 80
+        for i, snippet in enumerate(inventory.snippets.values()):
+            if y_offset > self.height - 40:
+                break
+            
+            # Snippet card
+            card_height = 120
+            card_y = y_offset + self.scroll_offset
+            
+            if -card_height < card_y < self.height:
+                bg_color = self.snippet_selected if i == self.selected_index else self.snippet_bg
+                pygame.draw.rect(panel_surface, bg_color, (10, card_y, self.width - 20, card_height), border_radius=8)
+                pygame.draw.rect(panel_surface, self.border_color, (10, card_y, self.width - 20, card_height), 2, border_radius=8)
+                
+                # Icon and name
+                icon_name = self.font_snippet.render(f"{snippet.icon} {snippet.name}", True, self.text_color)
+                panel_surface.blit(icon_name, (20, card_y + 10))
+                
+                # Description
+                desc = self.font_code.render(snippet.description[:60] + "..." if len(snippet.description) > 60 else snippet.description, 
+                                            True, (180, 180, 180))
+                panel_surface.blit(desc, (20, card_y + 40))
+                
+                # Code preview (first line)
+                code_lines = snippet.code.split('\n')
+                if code_lines:
+                    code_preview = code_lines[0][:50] + "..." if len(code_lines[0]) > 50 else code_lines[0]
+                    code = self.font_code.render(code_preview, True, self.code_color)
+                    panel_surface.blit(code, (20, card_y + 65))
+                
+                # Category tag
+                tag = self.font_code.render(f"[{snippet.category}]", True, (100, 150, 200))
+                panel_surface.blit(tag, (20, card_y + 90))
+            
+            y_offset += card_height + 10
+        
+        # Instructions
+        instructions = self.font_code.render("Press [I] to close", True, (150, 150, 150))
+        panel_surface.blit(instructions, (self.width - 150, self.height - 30))
+        
+        # Blit to screen (centered)
+        screen.blit(panel_surface, (self.x, self.y))
+        
+        # Draw detail panel if a snippet is selected
+        if self.show_detail and self.detail_snippet:
+            self._draw_detail_panel(screen)
+    
+    def handle_click(self, pos, inventory):
+        """Handle click on inventory items.
+        
+        Args:
+            pos: Mouse position (x, y)
+            inventory: SnippetInventory instance
+        """
+        if not self.visible:
+            return
+        
+        mouse_x, mouse_y = pos
+        
+        # Check if click is within inventory panel
+        if not (self.x <= mouse_x <= self.x + self.width and self.y <= mouse_y <= self.y + self.height):
+            # Click outside - close detail if open
+            if self.show_detail:
+                self.show_detail = False
+                self.detail_snippet = None
+            return
+        
+        # Check if clicking on a snippet card
+        y_offset = 80
+        for i, snippet in enumerate(inventory.snippets.values()):
+            card_height = 120
+            card_y = self.y + y_offset + self.scroll_offset
+            
+            if card_y < self.y or card_y > self.y + self.height - 40:
+                y_offset += card_height + 10
+                continue
+            
+            card_rect = pygame.Rect(self.x + 10, card_y, self.width - 20, card_height)
+            if card_rect.collidepoint(mouse_x, mouse_y):
+                # Toggle detail view for this snippet
+                if self.show_detail and self.detail_snippet == snippet:
+                    self.show_detail = False
+                    self.detail_snippet = None
+                else:
+                    self.show_detail = True
+                    self.detail_snippet = snippet
+                    self.selected_index = i
+                return
+            
+            y_offset += card_height + 10
+    
+    def _draw_detail_panel(self, screen: pygame.Surface):
+        """Draw detail panel for selected snippet.
+        
+        Args:
+            screen: Surface to draw on
+        """
+        # Panel dimensions (right side of screen)
+        panel_width = 500
+        panel_height = 700
+        panel_x = screen.get_width() - panel_width - 50
+        panel_y = 100
+        
+        # Semi-transparent background
+        detail_surface = pygame.Surface((panel_width, panel_height), pygame.SRCALPHA)
+        detail_surface.fill((15, 15, 25, 250))
+        pygame.draw.rect(detail_surface, (100, 150, 200), (0, 0, panel_width, panel_height), 3, border_radius=12)
+        
+        # Header with icon
+        header_height = 80
+        pygame.draw.rect(detail_surface, (30, 50, 70), (0, 0, panel_width, header_height), border_radius=12)
+        
+        # Large icon
+        icon_font = pygame.font.Font(FONT_UI_PATH, 48)
+        icon_text = icon_font.render(self.detail_snippet.icon, True, (255, 255, 255))
+        detail_surface.blit(icon_text, (20, 15))
+        
+        # Title
+        title_text = self.font_title.render(self.detail_snippet.name, True, (255, 255, 255))
+        detail_surface.blit(title_text, (90, 25))
+        
+        # Close button hint
+        close_hint = self.font_code.render("[Click again to close]", True, (150, 150, 150))
+        detail_surface.blit(close_hint, (panel_width - 180, 55))
+        
+        # Description section
+        y_pos = header_height + 20
+        desc_label = self.font_snippet.render("Description:", True, (150, 200, 255))
+        detail_surface.blit(desc_label, (20, y_pos))
+        y_pos += 30
+        
+        # Wrap description text
+        words = self.detail_snippet.description.split()
+        lines = []
+        current_line = ""
+        for word in words:
+            test_line = current_line + word + " "
+            if self.font_code.size(test_line)[0] < panel_width - 40:
+                current_line = test_line
+            else:
+                if current_line:
+                    lines.append(current_line)
+                current_line = word + " "
+        if current_line:
+            lines.append(current_line)
+        
+        for line in lines[:5]:  # Max 5 lines
+            line_text = self.font_code.render(line.strip(), True, (200, 200, 200))
+            detail_surface.blit(line_text, (20, y_pos))
+            y_pos += 22
+        
+        y_pos += 20
+        
+        # Code section
+        code_label = self.font_snippet.render("Code:", True, (150, 200, 255))
+        detail_surface.blit(code_label, (20, y_pos))
+        y_pos += 30
+        
+        # Code box background
+        code_box_height = min(400, panel_height - y_pos - 80)
+        pygame.draw.rect(detail_surface, (10, 10, 15), (10, y_pos, panel_width - 20, code_box_height), border_radius=8)
+        pygame.draw.rect(detail_surface, (50, 100, 150), (10, y_pos, panel_width - 20, code_box_height), 2, border_radius=8)
+        
+        # Code text
+        code_lines = self.detail_snippet.code.split('\n')
+        code_y = y_pos + 10
+        for i, code_line in enumerate(code_lines[:20]):  # Max 20 lines
+            if code_y > y_pos + code_box_height - 20:
+                # Add "..." if truncated
+                more_text = self.font_code.render("... (more lines)", True, (150, 150, 150))
+                detail_surface.blit(more_text, (20, code_y))
+                break
+            
+            # Truncate long lines
+            display_line = code_line[:70] + "..." if len(code_line) > 70 else code_line
+            code_text = self.font_code.render(display_line, True, (100, 200, 150))
+            detail_surface.blit(code_text, (20, code_y))
+            code_y += 18
+        
+        # Category tag at bottom
+        tag_y = panel_height - 50
+        category_text = self.font_snippet.render(f"Category: {self.detail_snippet.category}", True, (100, 150, 200))
+        detail_surface.blit(category_text, (20, tag_y))
+        
+        # Level/Puzzle info
+        info_text = self.font_code.render(f"Level {self.detail_snippet.level} • Puzzle {self.detail_snippet.puzzle_id}", 
+                                          True, (150, 150, 150))
+        detail_surface.blit(info_text, (20, tag_y + 25))
+        
+        # Blit detail panel to screen
+        screen.blit(detail_surface, (panel_x, panel_y))
+
+
+class DragDropWorkspace:
+    """Workspace for assembling code snippets via drag-and-drop."""
+    
+    def __init__(self, x: int, y: int, width: int, height: int):
+        """Initialize the workspace.
+        
+        Args:
+            x: X position
+            y: Y position
+            width: Workspace width
+            height: Workspace height
+        """
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+        self.visible = False
+        
+        # Slots for snippets
+        self.slots = []  # List of {"name": str, "snippet": CodeSnippet or None, "rect": pygame.Rect}
+        self.dragging_snippet = None
+        self.drag_offset = (0, 0)
+        
+        # Available snippets (player can drag from these)
+        self.available_snippets = []  # List of {"snippet": CodeSnippet, "rect": pygame.Rect}
+        
+        # Error feedback system
+        self.error_message = ""
+        self.error_timer = 0
+        self.error_duration = 240  # frames (4 seconds)
+        
+        try:
+            self.font_title = pygame.font.SysFont('segoeui,arial,helvetica', 28, bold=True)
+            self.font_slot = pygame.font.SysFont('segoeui,arial,helvetica', 18)
+            self.font_code = pygame.font.Font(FONT_CODE_PATH, 14)
+        except:
+            self.font_title = pygame.font.SysFont('arial', 28, bold=True)
+            self.font_slot = pygame.font.SysFont('arial', 18)
+            self.font_code = pygame.font.Font(None, 14)
+        
+        # Emoji font for special characters
+        self.font_emoji = pygame.font.SysFont('segoeuiemoji,applegothic,notocoloremoji', 24)
+        
+        # Colors
+        self.bg_color = (25, 25, 35, 250)
+        self.slot_empty_color = (40, 50, 60)
+        self.slot_filled_color = (50, 80, 60)
+        self.slot_hover_color = (60, 90, 70)
+        self.snippet_color = (70, 110, 90)
+        self.border_color = (100, 150, 200)
+        self.text_color = (220, 220, 220)
+    
+    def setup_puzzle(self, title: str, slot_names: list, available_snippets: list, puzzle_description: str = "", hint_text: str = ""):
+        """Setup the workspace for a specific puzzle.
+        
+        Args:
+            title: Title of the puzzle
+            slot_names: List of (line, slot_ids) tuples from template
+            available_snippets: List of keyword strings player can use
+            puzzle_description: Description of what the puzzle teaches
+            hint_text: Hint text for the puzzle
+        """
+        self.puzzle_title = title
+        self.puzzle_description = puzzle_description
+        self.hint_text = hint_text
+        self.show_help = False
+        self.slot_template = slot_names  # Store the full template
+        self.filled_slots = {}  # Map slot_name -> keyword
+        self.keyword_chips = []  # Available keywords to drag
+        self.fill_sequence = []  # Track order of filled keywords
+        
+        # Extract all slot names in order
+        self.expected_slots = []
+        for line, slots in slot_names:
+            self.expected_slots.extend(slots)
+        
+        # Create keyword chips (dynamically sized and wrapped)
+        chip_height = 40
+        chip_margin = 10
+        padding = 20  # Padding inside chip
+        start_x = self.x + 50
+        start_y = self.y + 100
+        max_width = self.width - 100  # Available width for chips
+        
+        current_x = start_x
+        current_y = start_y
+        
+        for i, keyword in enumerate(available_snippets):
+            # Calculate chip width based on text
+            text_width = self.font_code.size(keyword)[0]
+            chip_width = text_width + (padding * 2)
+            
+            # Wrap to next row if needed
+            if current_x + chip_width > start_x + max_width:
+                current_x = start_x
+                current_y += chip_height + chip_margin
+            
+            chip_rect = pygame.Rect(current_x, current_y, chip_width, chip_height)
+            self.keyword_chips.append({
+                "keyword": keyword,
+                "rect": chip_rect,
+                "used": False
+            })
+            
+            current_x += chip_width + chip_margin
+        
+        self.dragging_keyword = None
+        self.drag_offset = (0, 0)
+        self.scroll_offset = 0  # Vertical scroll for keywords
+        self.max_scroll = max(0, current_y - start_y)  # Total scrollable height
+        
+        # Help button position
+        self.help_button_rect = None  # Will be set during draw
+    
+    def show(self):
+        """Show the workspace."""
+        self.visible = True
+    
+    def hide(self):
+        """Hide the workspace."""
+        self.visible = False
+    
+    def scroll_up(self):
+        """Scroll keywords up."""
+        self.scroll_offset = max(0, self.scroll_offset - 50)
+    
+    def scroll_down(self):
+        """Scroll keywords down."""
+        scroll_limit = max(0, self.max_scroll - 100)  # Keep some keywords visible
+        self.scroll_offset = min(scroll_limit, self.scroll_offset + 50)
+    
+    def show_error(self, message: str):
+        """Show error message in workspace."""
+        self.error_message = message
+        self.error_timer = self.error_duration
+    
+    def update(self):
+        """Update workspace state (call every frame)."""
+        if self.error_timer > 0:
+            self.error_timer -= 1
+    
+    def handle_mouse_down(self, pos):
+        """Handle mouse button down (click keyword to fill or click play button).
+        
+        Args:
+            pos: Mouse position (x, y)
+        """
+        if not self.visible:
+            return None
+        
+        # Check if clicking play button
+        if hasattr(self, 'play_button_rect') and self.play_button_rect and self.play_button_rect.collidepoint(pos):
+            return 'execute'  # Signal to execute the solution
+        
+        # Check if clicking help button
+        if self.help_button_rect and self.help_button_rect.collidepoint(pos):
+            self.show_help = not self.show_help
+            return None
+        
+        # Check if clicking hint button
+        if hasattr(self, 'hint_button_rect') and self.hint_button_rect and self.hint_button_rect.collidepoint(pos):
+            return 'hint'  # Signal to generate AI hint
+        
+        # Check if clicking on a keyword chip (account for scroll offset)
+        for chip in self.keyword_chips:
+            scrolled_rect = pygame.Rect(chip["rect"].x, chip["rect"].y - self.scroll_offset, 
+                                        chip["rect"].width, chip["rect"].height)
+            if scrolled_rect.collidepoint(pos):
+                # Toggle: if used, remove from slots; if not used, add to next slot
+                if chip["used"]:
+                    # Find and remove this keyword from filled slots
+                    keyword_to_remove = chip["keyword"]
+                    slots_to_remove = [k for k, v in self.filled_slots.items() if v == keyword_to_remove]
+                    for slot in slots_to_remove:
+                        del self.filled_slots[slot]
+                        self.fill_sequence.remove(keyword_to_remove)
+                    chip["used"] = False
+                else:
+                    # Fill the next empty slot
+                    if len(self.fill_sequence) < len(self.expected_slots):
+                        slot_name = self.expected_slots[len(self.fill_sequence)]
+                        self.filled_slots[slot_name] = chip["keyword"]
+                        self.fill_sequence.append(chip["keyword"])
+                        chip["used"] = True
+                return None
+    
+    def handle_mouse_up(self, pos):
+        """Handle mouse button up (drop keyword).
+        
+        Args:
+            pos: Mouse position (x, y)
+        """
+        if not self.visible or not self.dragging_keyword:
+            return
+        
+        # For now, just reset dragging (we'll add slot detection later)
+        self.dragging_keyword = None
+    
+    def is_complete(self) -> bool:
+        """Check if all expected slots are filled.
+        
+        Returns:
+            True if all slots have keywords
+        """
+        # Extract expected slots from template
+        expected_slots = []
+        for line, slots in self.slot_template:
+            if slots:  # If this line has slots
+                expected_slots.extend(slots)
+        
+        return len(self.filled_slots) >= len(expected_slots)
+    
+    def get_assembled_code(self) -> str:
+        """Get the assembled code from filled slots.
+        
+        Returns:
+            Combined code string
+        """
+        code_parts = []
+        for slot in self.slots:
+            if slot["snippet"]:
+                code_parts.append(f"# {slot['name']}")
+                code_parts.append(slot["snippet"].code)
+                code_parts.append("")
+        return "\n".join(code_parts)
+    
+    def draw(self, screen: pygame.Surface, mouse_pos):
+        """Draw the workspace.
+        
+        Args:
+            screen: Surface to draw on
+            mouse_pos: Current mouse position
+        """
+        if not self.visible:
+            return
+        
+        # Dark overlay with subtle pattern effect
+        overlay = pygame.Surface((screen.get_width(), screen.get_height()), pygame.SRCALPHA)
+        overlay.fill((0, 0, 10, 220))
+        screen.blit(overlay, (0, 0))
+        
+        # Main workspace panel with game-style gradient
+        workspace_surface = pygame.Surface((self.width, self.height), pygame.SRCALPHA)
+        
+        # Create layered border effect for depth
+        for i in range(3, 0, -1):
+            offset = (3 - i) * 2
+            border_alpha = 80 + (i * 40)
+            inner_rect = (offset, offset, self.width - offset * 2, self.height - offset * 2)
+            pygame.draw.rect(workspace_surface, (20 + i * 10, 30 + i * 15, 45 + i * 10, border_alpha), 
+                           inner_rect, border_radius=15)
+        
+        # Outer glow border
+        pygame.draw.rect(workspace_surface, (80, 140, 200, 255), (0, 0, self.width, self.height), 4, border_radius=15)
+        pygame.draw.rect(workspace_surface, (120, 180, 240, 150), (2, 2, self.width - 4, self.height - 4), 2, border_radius=14)
+        
+        # Title with emoji
+        emoji = self.font_emoji.render("🧩", True, self.text_color)
+        workspace_surface.blit(emoji, (20, 20))
+        title = self.font_title.render(f" {getattr(self, 'puzzle_title', 'Puzzle')}", True, self.text_color)
+        workspace_surface.blit(title, (50, 20))
+        
+        # Puzzle info/synopsis below title
+        puzzle_info = getattr(self, 'puzzle_description', '')
+        if puzzle_info:
+            info_font = pygame.font.SysFont('segoeui,arial,helvetica', 13)
+            # Word wrap the description
+            words = puzzle_info.split(' ')
+            lines = []
+            current_line = ""
+            max_width = self.width - 100  # Leave margins
+            
+            for word in words:
+                test_line = current_line + word + " "
+                if info_font.size(test_line)[0] <= max_width:
+                    current_line = test_line
+                else:
+                    if current_line:
+                        lines.append(current_line.strip())
+                    current_line = word + " "
+            if current_line:
+                lines.append(current_line.strip())
+            
+            # Render each line of the description (limit to 1-2 lines)
+            for i, line in enumerate(lines[:2]):
+                info_text = info_font.render(line, True, (150, 200, 220))
+                workspace_surface.blit(info_text, (50, 55 + i * 18))
+        
+        # Play button (top right) - Execute solution - compact for icon only
+        play_button_width = 50
+        play_button_height = 45
+        play_button_x = self.width - play_button_width - 20
+        play_button_y = 15
+        
+        # Check if hovering
+        play_button_rect = pygame.Rect(self.x + play_button_x, self.y + play_button_y, 
+                                       play_button_width, play_button_height)
+        is_hovering_play = play_button_rect.collidepoint(mouse_pos)
+        
+        # Draw button with hover effect
+        button_color = (80, 180, 100) if is_hovering_play else (60, 140, 80)
+        border_color = (120, 220, 140) if is_hovering_play else (100, 180, 120)
+        
+        pygame.draw.rect(workspace_surface, button_color, 
+                        (play_button_x, play_button_y, play_button_width, play_button_height), 
+                        border_radius=8)
+        pygame.draw.rect(workspace_surface, border_color, 
+                        (play_button_x, play_button_y, play_button_width, play_button_height), 
+                        2, border_radius=8)
+        
+        # Play icon (no text)
+        play_icon = self.font_emoji.render("▶", True, (255, 255, 255))
+        icon_rect = play_icon.get_rect(center=(play_button_x + play_button_width // 2, play_button_y + play_button_height // 2))
+        workspace_surface.blit(play_icon, icon_rect)
+        
+        # Store button rect for click detection
+        self.play_button_rect = play_button_rect
+        
+        # Instructions
+        inst = self.font_slot.render("Click keywords to fill slots • Use UP/DOWN arrows to scroll", True, (180, 180, 180))
+        workspace_surface.blit(inst, (20, 95))
+        
+        # Draw keyword chips at top (with scrolling)
+        keyword_area_height = 150  # Visible area for keywords
+        
+        for chip in self.keyword_chips:
+            # Apply scroll offset
+            scrolled_y = chip["rect"].y - self.scroll_offset
+            local_rect = pygame.Rect(chip["rect"].x - self.x, scrolled_y - self.y,
+                                    chip["rect"].width, chip["rect"].height)
+            
+            # Skip if outside visible area
+            if local_rect.y < 80 or local_rect.y > 80 + keyword_area_height:
+                continue
+            
+            # Check if hovering over this chip (account for scroll)
+            adjusted_chip_rect = pygame.Rect(chip["rect"].x, scrolled_y, chip["rect"].width, chip["rect"].height)
+            is_hovering = adjusted_chip_rect.collidepoint(mouse_pos) and not chip["used"]
+            
+            # Chip color (grayed out if used, highlighted if hovering)
+            if chip["used"]:
+                chip_color = (60, 60, 70)
+                text_color = (120, 120, 120)
+                border_color = (80, 80, 90)
+            elif is_hovering:
+                chip_color = (90, 140, 190)  # Brighter blue on hover
+                text_color = (255, 255, 255)
+                border_color = (120, 180, 240)  # Bright border
+            else:
+                chip_color = (70, 110, 150)
+                text_color = (255, 255, 255)
+                border_color = self.border_color
+            
+            pygame.draw.rect(workspace_surface, chip_color, local_rect, border_radius=8)
+            pygame.draw.rect(workspace_surface, border_color, local_rect, 2, border_radius=8)
+            
+            # Keyword text
+            keyword_text = self.font_code.render(chip["keyword"], True, text_color)
+            text_rect = keyword_text.get_rect(center=(local_rect.centerx, local_rect.centery))
+            workspace_surface.blit(keyword_text, text_rect)
+        
+        # Draw scroll indicators if needed
+        if self.scroll_offset > 0:
+            # Can scroll up - show up arrow
+            up_arrow = self.font_emoji.render("▲", True, (150, 200, 255))
+            workspace_surface.blit(up_arrow, (self.width - 40, 85))
+        
+        if self.scroll_offset < self.max_scroll - 100:
+            # Can scroll down - show down arrow
+            down_arrow = self.font_emoji.render("▼", True, (150, 200, 255))
+            workspace_surface.blit(down_arrow, (self.width - 40, 215))
+        
+        # Draw template with fillable slots
+        template_y = 200
+        line_height = 35
+        
+        temp_text = self.font_slot.render("Code Template (filled so far):", True, (200, 200, 200))
+        workspace_surface.blit(temp_text, (50, template_y - 30))
+        
+        # Track global slot index across all lines
+        global_slot_index = 1
+        
+        for i, (line_template, slot_names) in enumerate(getattr(self, 'slot_template', [])):
+            y_pos = template_y + i * line_height
+            
+            # Replace SLOT placeholders with filled keywords or ___
+            line = line_template
+            for slot_name in slot_names:
+                placeholder = f"SLOT{global_slot_index}"
+                if slot_name in self.filled_slots:
+                    keyword = self.filled_slots[slot_name]
+                    line = line.replace(placeholder, keyword)  # No brackets
+                else:
+                    line = line.replace(placeholder, "___")
+                global_slot_index += 1
+            
+            # Render the line
+            line_text =self.font_code.render(line, True, (180, 220, 180))
+            workspace_surface.blit(line_text, (50, y_pos))
+        
+        # Help button to view puzzle description (bigger font)
+        help_button_y = template_y + len(getattr(self, 'slot_template', [])) * line_height + 15
+        help_button_x = 50
+        help_font_button = pygame.font.SysFont('segoeui,arial,helvetica', 15, bold=True)
+        help_text = help_font_button.render("[?] Puzzle Info", True, (150, 200, 255))
+        help_text_rect = help_text.get_rect(topleft=(help_button_x, help_button_y))
+        
+        # Store button rect for click detection (account for workspace position)
+        self.help_button_rect = pygame.Rect(
+            self.x + help_button_x, 
+            self.y + help_button_y, 
+            help_text_rect.width, 
+            help_text_rect.height
+        )
+        
+        # Draw help button with hover effect (bigger font)
+        is_hovering_help = self.help_button_rect.collidepoint(mouse_pos)
+        help_color = (200, 230, 255) if is_hovering_help else (150, 200, 255)
+        help_text = help_font_button.render("[?] Puzzle Info", True, help_color)
+        workspace_surface.blit(help_text, (help_button_x, help_button_y))
+        
+        # Draw help panel if visible (no background/border, just text)
+        if getattr(self, 'show_help', False):
+            help_panel_y = help_button_y + 35
+            help_panel_width = self.width - 100
+            
+            # Description text - simple wrapped text
+            desc = getattr(self, 'puzzle_description', 'No description available.')
+            
+            # Word wrap the description
+            words = desc.split(' ')
+            lines = []
+            current_line = ""
+            max_width = help_panel_width - 30
+            
+            desc_font = pygame.font.SysFont('segoeui,arial,helvetica', 14)
+            
+            for word in words:
+                test_line = current_line + word + " "
+                if desc_font.size(test_line)[0] <= max_width:
+                    current_line = test_line
+                else:
+                    if current_line:
+                        lines.append(current_line.strip())
+                    current_line = word + " "
+            
+            if current_line:
+                lines.append(current_line.strip())
+            
+            # Render lines
+            for i, line in enumerate(lines[:10]):  # Max 10 lines
+                if i * 20 + help_panel_y > self.height - 150:  # Stop if goes too low
+                    break
+                desc_text = desc_font.render(line, True, (200, 210, 220))
+                workspace_surface.blit(desc_text, (65, help_panel_y + i * 20))
+        
+        # Draw dragging keyword (follows mouse)
+        if self.dragging_keyword:
+            drag_rect = pygame.Rect(mouse_pos[0] - self.x - self.drag_offset[0], 
+                                    mouse_pos[1] - self.y - self.drag_offset[1], 
+                                    100, 40)
+            pygame.draw.rect(workspace_surface, (100, 150, 200, 230), drag_rect, border_radius=8)
+            pygame.draw.rect(workspace_surface, (200, 220, 255), drag_rect, 3, border_radius=8)
+            
+            drag_text = self.font_code.render(self.dragging_keyword, True, (255, 255, 255))
+            text_rect = drag_text.get_rect(center=(drag_rect.centerx, drag_rect.centery))
+            workspace_surface.blit(drag_text, text_rect)
+        
+        # Hints are now shown as toast notifications instead of modal popup
+        
+        # Output/Error panel at bottom (always visible for feedback)
+        output_y = self.height - 180
+        output_height = 100
+        output_width = self.width - 100
+        
+        # Panel background
+        pygame.draw.rect(workspace_surface, (25, 30, 40), 
+                        (50, output_y, output_width, output_height), border_radius=10)
+        pygame.draw.rect(workspace_surface, (60, 80, 100), 
+                        (50, output_y, output_width, output_height), 2, border_radius=10)
+        
+        # Output label
+        output_label = self.font_code.render("OUTPUT:", True, (150, 170, 190))
+        workspace_surface.blit(output_label, (65, output_y + 10))
+        
+        # Show error message if active (using code font)
+        if self.error_timer > 0:
+            # Pulsing effect for active errors
+            pulse = 0.5 + 0.5 * abs((self.error_timer % 30) - 15) / 15
+            
+            # Error icon
+            error_icon = self.font_emoji.render("❌", True, (255, int(100 * pulse), int(100 * pulse)))
+            workspace_surface.blit(error_icon, (65, output_y + 35))
+            
+            # Error text with wrapping (using code font)
+            words = self.error_message.split(' ')
+            lines = []
+            current_line = ""
+            max_width = output_width - 100
+            
+            for word in words:
+                test_line = current_line + word + " "
+                if self.font_code.size(test_line)[0] <= max_width:
+                    current_line = test_line
+                else:
+                    if current_line:
+                        lines.append(current_line.strip())
+                    current_line = word + " "
+            if current_line:
+                lines.append(current_line.strip())
+            
+            for i, line in enumerate(lines[:2]):
+                error_text = self.font_code.render(line, True, (255, 180, 180))
+                workspace_surface.blit(error_text, (105, output_y + 35 + i * 22))
+        else:
+            # Show ready or waiting message (using code font)
+            if self.is_complete():
+                ready_text = self.font_code.render("✓ All slots filled. Ready!", True, (150, 220, 150))
+                workspace_surface.blit(ready_text, (65, output_y + 45))
+            else:
+                waiting_text = self.font_code.render("Waiting for input...", True, (120, 130, 140))
+                workspace_surface.blit(waiting_text, (65, output_y + 45))
+        
+        # Error feedback panel (if active) - REMOVED, now using output panel
+        # Completion status - REMOVED, now using output panel
+        
+        # Ask Alex button (bottom right, for hints)
+        hint_button_y = self.height - 70
+        hint_button_x = self.width - 140
+        hint_button_rect = pygame.Rect(hint_button_x, hint_button_y, 120, 30)
+        self.hint_button_rect = pygame.Rect(
+            self.x + hint_button_x,
+            self.y + hint_button_y,
+            120, 30
+        )
+        
+        # Check if hovering hint button
+        is_hovering_hint = self.hint_button_rect.collidepoint(mouse_pos)
+        hint_color = (200, 230, 255) if is_hovering_hint else (150, 200, 255)
+        
+        pygame.draw.rect(workspace_surface, (40, 60, 80), hint_button_rect, border_radius=6)
+        pygame.draw.rect(workspace_surface, hint_color, hint_button_rect, 2, border_radius=6)
+        
+        hint_button_text = self.font_code.render("Ask Alex", True, hint_color)
+        hint_text_rect = hint_button_text.get_rect(center=(hint_button_x + 60, hint_button_y + 15))
+        workspace_surface.blit(hint_button_text, hint_text_rect)
+        
+        # Close instruction
+        close_text = self.font_code.render("[ESC] Close  [ENTER] Execute Solution", True, (150, 150, 150))
+        workspace_surface.blit(close_text, (20, self.height - 30))
+        
+        # Blit to screen
+        screen.blit(workspace_surface, (self.x, self.y))

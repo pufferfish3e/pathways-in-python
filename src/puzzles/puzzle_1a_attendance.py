@@ -1,140 +1,116 @@
-"""Puzzle 1A: Attendance System - Lists and .append()"""
+"""Puzzle 1A: Attendance System - Keywords: for, in, append"""
 
-import sys
-from io import StringIO
+from typing import List, Tuple, Dict
 from .base_puzzle import BasePuzzle, PuzzleResult
+from .code_executor import execute_code_safely
 
 
 class Puzzle1AAttendance(BasePuzzle):
     """
-    Puzzle 1A: Attendance System
+    Puzzle 1A: Building a List with a Loop
     
-    **Theme:** Lists & Assignment vs Comparison
-    **Concept:** Using .append() to add items to a list
-    **Bug:** Using = instead of .append()
-    
-    Player must fix the code to properly track attendance.
+    **Learning Goal:** Use for...in loops with .append()
+    **Keywords to collect:** for, in, student, students, .append, (, )
+    **Difficulty:** Introduction - 8 keywords
     """
     
     def __init__(self):
         """Initialize the Attendance System puzzle."""
         super().__init__(
             puzzle_id="1A",
-            title="ATTENDANCE SYSTEM",
-            room="DETENTION HALL"
+            title="ATTENDANCE TRACKER",
+            room="DETENTION HALL",
+            mode="drag-drop"
         )
-        self.synopsis = "You found yourself in one of the classrooms\nin the haunted castle. Fix the code to escape."
+        self.synopsis = "Help Alex track student attendance!\nCollect keywords and drag them to build the loop."
     
-    def get_buggy_code(self) -> str:
-        """Return the buggy code that has .append() replaced with ="""
-        return '''students = ["Alice", "Bob", "Charlie", "Diana", "Eve"]
-attendance = []
-for student in students:
-    attendance = student
-
-print(f"Attendance: {attendance}")
-print(f"Total students: {len(attendance)}")'''
+    def get_keywords(self) -> List[str]:
+        """Return keywords to collect for this puzzle."""
+        return [
+            "for",           # Loop keyword
+            "student",       # Loop variable
+            "in",            # Loop connector
+            "students",      # Iterable
+            ":",             # Colon
+            ".append",       # Method
+            "(",             # Opening paren
+            ")"              # Closing paren
+        ]
+    
+    def get_slot_template(self) -> List[Tuple[str, List[str]]]:
+        """Return code template with slots."""
+        return [
+            ("students = ['Alice', 'Bob', 'Charlie']", []),
+            ("attendance = []", []),
+            ("SLOT1 SLOT2 SLOT3 SLOT4SLOT5", ["for_keyword", "loop_var", "in_keyword", "iterable", "colon"]),
+            ("    attendanceSLOT6SLOT7studentSLOT8", ["method", "open_paren", "close_paren"]),
+            ("print(attendance)", [])
+        ]
     
     def get_solution_code(self) -> str:
-        """Return the corrected code."""
-        return '''students = ["Alice", "Bob", "Charlie", "Diana", "Eve"]
+        """Return the correct solution."""
+        return '''students = ['Alice', 'Bob', 'Charlie']
 attendance = []
 for student in students:
-    attendance.append(student)  # FIXED: Using .append()
-
-print(f"Attendance: {attendance}")
-print(f"Total students: {len(attendance)}")'''
+    attendance.append(student)
+print(attendance)'''
+    
+    def get_buggy_code(self) -> str:
+        """Legacy method - return empty template for drag-drop."""
+        return "# Drag keywords to fill the blanks!"
     
     def get_bug_description(self) -> str:
-        """Describe what the bug is."""
-        return """The bug: Line 4 uses = instead of .append()
-
-❌ Bug Code:
-    attendance = student
-
-✅ Fixed Code:
-    attendance.append(student)
-
-Why this matters:
-- attendance = student REPLACES the list with a single name
-- attendance.append(student) ADDS the name to the list
-- After the loop, you'll have either "Eve" (wrong) or all 5 names (correct)"""
+        """Return description for this puzzle."""
+        return """You've found all 8 code pieces scattered around the classroom! Now assemble them to create a for loop that tracks attendance."""
     
-    def get_alex_hint(self) -> str:
-        """Return a helpful hint from Alex."""
-        hints = [
-            "💡 Alex: \"Hmm, the final attendance list shows just one name... We need to ADD each student, not replace the list!\"",
-            "💡 Alex: \"Think about it - we want to build up a list, not overwrite it each time. Is there a method that ADDS to lists?\"",
-            "💡 Alex: \"Check line 4 carefully. We're using = which REPLACES. But we have a built-in list method that ADDS items...\"",
-            "💡 Alex: \"All lists in Python have an .append() method. It adds one item to the end. Try that instead of =!\"",
-        ]
-        return hints[min(self.attempts, len(hints) - 1)]
-    
-    def _execute_code_internal(self, code: str) -> tuple[str, str]:
-        """Internal method to execute code and get output.
-        
-        Returns:
-            Tuple of (output, error_message)
-        """
-        # Use safe executor with timeout protection
-        result = execute_code_safely(code, timeout=3)
-        
-        if result.error:
-            return "", result.error
-        return result.output, None
+    def get_success_explanation(self) -> str:
+        """Explain what the code does."""
+        return """🎓 What This Code Does:
+
+1. Creates a list of student names
+2. Creates an empty attendance list
+3. FOR each student IN the students list:
+   - APPEND that student to attendance
+4. Prints the complete attendance
+
+Key Concept: .append() ADDS items to a list.
+Without it, we can't build up our attendance!
+
+This is called a "loop with accumulation" - 
+we're gathering items one by one."""
     
     def execute_code(self, code: str) -> PuzzleResult:
-        """Execute the code and return result."""
-        output, error = self._execute_code_internal(code)
+        """Execute the code and check result."""
+        result = execute_code_safely(code, timeout=3)
         
-        if error:
+        expected = "['Alice', 'Bob', 'Charlie']"
+        
+        if result.error:
             return PuzzleResult(
                 success=False,
                 output="",
-                expected_output="Attendance: ['Alice', 'Bob', 'Charlie', 'Diana', 'Eve']\nTotal students: 5",
-                error=error,
-                error_line=None
+                expected_output=expected,
+                error=result.error,
+                explanation=None
             )
         
-        # Get expected output
-        expected_output = "Attendance: ['Alice', 'Bob', 'Charlie', 'Diana', 'Eve']\nTotal students: 5"
-        success = output.strip() == expected_output.strip()
+        # Check if output contains the expected list
+        success = expected in result.output
         
         return PuzzleResult(
             success=success,
-            output=output,
-            expected_output=expected_output,
-            error=None,
-            error_line=None
+            output=result.output,
+            expected_output=expected,
+            error=None if success else "Output doesn't match expected result",
+            explanation=self.get_success_explanation() if success else None
         )
     
-    def get_description(self) -> str:
-        """Get full puzzle description."""
-        return f"""
-╔════════════════════════════════════════════════════════════════╗
-║ PUZZLE {self.puzzle_id}: {self.title}                    ║
-║ Location: {self.room:<50} ║
-╚════════════════════════════════════════════════════════════════╝
-
-📋 SCENARIO:
-You find Alex in the Detention Hall, looking frustrated.
-"I tried to take attendance but the list looks weird... 
-can you check my code?" she asks, pointing at the terminal.
-
-🎯 YOUR TASK:
-Fix the code so that it properly tracks all students.
-The list should contain all 5 names: Alice, Bob, Charlie, Diana, Eve.
-
-📊 EXPECTED OUTPUT:
-Attendance: ['Alice', 'Bob', 'Charlie', 'Diana', 'Eve']
-Total students: 5
-
-🔑 CONCEPT BEING TAUGHT:
-- Lists in Python: .append() vs assignment (=)
-- Building a list by accumulating values
-- Why = replaces but .append() adds
-
-💡 HINT:
-Look at line 4 where the bug is. Think about what = does (replaces)
-versus what you need (add to the list). There's a list method for that!
-"""
+    def get_alex_hint(self) -> str:
+        """Return helpful hints."""
+        hints = [
+            "💡 Alex: We need a loop! Start with 'for' to go through each student.",
+            "💡 Alex: The pattern is: for [item] in [collection]: - what goes where?",
+            "💡 Alex: To add items to a list, use .append() - it's a method, so don't forget parentheses!",
+            "💡 Alex: Structure: for student in students: then attendance.append(student)",
+        ]
+        return hints[min(self.attempts, len(hints) - 1)]

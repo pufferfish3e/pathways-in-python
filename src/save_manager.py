@@ -26,6 +26,7 @@ class SaveManager:
         self.viewed_cutscenes: Set[str] = set()  # Track which cutscenes/intros have been played
         self.player_character: str = "male"  # "male" or "female"
         self.first_time_player: bool = True  # Track if first time playing
+        self.collected_snippets: List[str] = []  # List of collected snippet IDs
         
         # Load existing progress
         self.load_progress()
@@ -52,6 +53,7 @@ class SaveManager:
                 self.viewed_cutscenes = set(data.get('viewed_cutscenes', []))
                 self.player_character = data.get('player_character', 'male')
                 self.first_time_player = data.get('first_time_player', True)
+                self.collected_snippets = data.get('collected_snippets', [])
                 
                 # Ensure Level 1 is always unlocked
                 self.unlocked_levels.add(1)
@@ -63,6 +65,7 @@ class SaveManager:
             self.viewed_cutscenes = set()
             self.player_character = "male"
             self.first_time_player = True
+            self.collected_snippets = []
     
     def save_progress(self):
         """Save current progress to file."""
@@ -72,7 +75,8 @@ class SaveManager:
             'puzzles_solved': self.puzzles_solved,
             'viewed_cutscenes': list(self.viewed_cutscenes),
             'player_character': self.player_character,
-            'first_time_player': self.first_time_player
+            'first_time_player': self.first_time_player,
+            'collected_snippets': self.collected_snippets
         }
         
         try:
@@ -216,3 +220,30 @@ class SaveManager:
             True if first time playing
         """
         return self.first_time_player
+    
+    def save_inventory(self, snippet_ids: List[str]):
+        """Save collected snippet inventory.
+        
+        Args:
+            snippet_ids: List of snippet IDs collected by player
+        """
+        self.collected_snippets = snippet_ids
+        self.save_progress()
+    
+    def load_inventory(self) -> List[str]:
+        """Load collected snippet inventory.
+        
+        Returns:
+            List of collected snippet IDs
+        """
+        return self.collected_snippets.copy()
+    
+    def add_snippet_to_inventory(self, snippet_id: str):
+        """Add a single snippet to inventory and save.
+        
+        Args:
+            snippet_id: Snippet ID to add
+        """
+        if snippet_id not in self.collected_snippets:
+            self.collected_snippets.append(snippet_id)
+            self.save_progress()
