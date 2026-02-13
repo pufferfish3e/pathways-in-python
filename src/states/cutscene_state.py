@@ -6,7 +6,7 @@ import pygame
 import numpy as np
 from .base_state import BaseState
 from ..constants import *
-from ..puzzles import Puzzle1AAttendance
+from ..puzzles import Puzzle1CursedCleanup
 
 
 class CutsceneState(BaseState):
@@ -336,5 +336,5 @@ class CutsceneState(BaseState):
         self.game_app.save_manager.mark_not_first_time()
         
         # Start first puzzle
-        puzzle = Puzzle1AAttendance()
+        puzzle = Puzzle1CursedCleanup()
         self.game_app.start_puzzle(puzzle)

@@ -8,8 +8,7 @@ from .base_state import BaseState
 from ..puzzle_ui import CodeEditor, PuzzleConsole, GameRoomRenderer, LockDisplay, SpeechBubble, SnippetInventoryUI, DragDropWorkspace
 from ..constants import *
 from ..puzzles import (
-    Puzzle1AAttendance, Puzzle1BLoopCounter, Puzzle1CConditional, 
-    Puzzle1DAccumulator, Puzzle1EFinalChallenge,
+    Puzzle1CursedCleanup,
     Puzzle2ABookSorting, Puzzle2BCandleLighting, Puzzle2CBookshelf, 
     Puzzle2DCardCatalog, Puzzle2EMasterArchive
 )
@@ -36,11 +35,28 @@ class PuzzleState(BaseState):
         # UI Components
         # Room takes full screen when terminal is hidden
         self.room_renderer = GameRoomRenderer(0, 0, 1200, 900, puzzle.room, player_character)
-        # Terminal components (positioned when shown)
-        self.code_editor = CodeEditor(150, 200, 900, 400)
-        self.console = PuzzleConsole(150, 610, 900, 250)
+        # Terminals (positioned to fit modular workspace at 150, 50)
+        # Using a more compact layout to maximize code space
+        self.code_editor = CodeEditor(150 + 30, 50 + 80, 900 - 60, 480)
+        self.console = PuzzleConsole(150 + 30, 50 + 580, 900 - 60, 180)
+        
+        # Modern Styling for Consistency
+        self.code_editor.bg_image = None
+        self.code_editor.bg_color = (15, 15, 25)
+        self.code_editor.text_color = (200, 230, 255)
+        self.code_editor.line_num_color = (80, 120, 180)
+        
+        self.console.bg_color = (10, 15, 20)
+        self.console.text_color = (150, 220, 150)
+        
         self.locks = LockDisplay(50, 30, 3)
-        self.speech_bubble = SpeechBubble(max_width=350)
+        self.speech_bubble = SpeechBubble(max_width=450) # Wider for bottom-right UI
+        # Load Alex avatar
+        try:
+            self.alex_avatar = pygame.image.load("assets/Character/LLM/LLM_friend.png").convert_alpha()
+        except Exception as e:
+            print(f"Error loading Alex avatar: {e}")
+            self.alex_avatar = None
         self.toast_message = None  # Toast notification system
         self.toast_timer = 0
         self.toast_duration = 120  # frames (~2 seconds)
@@ -107,6 +123,11 @@ class PuzzleState(BaseState):
         self.terminal_visible = False
         self.terminal_alpha = 0  # For fade effect (0-255)
         self.fade_speed = 15  # Alpha change per frame
+        
+        # Terminal Workspace button rects (positioned to match actual visual layout)
+        ws_x, ws_y = 150, 50
+        self.terminal_run_button_rect = pygame.Rect(ws_x + 900 - 70, ws_y + 15, 60, 45)
+        
         self.current_interactable = None  # Object player can interact with
         self.interaction_distance = 50  # pixels
         
@@ -117,12 +138,8 @@ class PuzzleState(BaseState):
         # Object-to-puzzle mapping
         self.object_puzzle_map = {
             # Level 1: Detention Hall
-            "🔐 Digital Keypad": "1A",
-            "� Digital Keypad": "1A",
-            "💻 Terminal": "1B",
-            "🗄️ Cabinet": "1C",
-            "📚 Desk": "1D",
-            "🚪 Locked Door": "1E",
+            "Graffiti-Covered Chalkboard": "1_CLEANUP",
+            
             # Level 2: Library
             "📚 Bookshelf": "2A",
             "🕯️ Candelabra": "2B",
@@ -134,7 +151,7 @@ class PuzzleState(BaseState):
         # Room puzzle definitions
         self.room_puzzles = {
             "LIBRARY": ["2A", "2B", "2C", "2D", "2E"],
-            "DETENTION HALL": ["1A", "1B", "1C", "1D", "1E"],
+            "DETENTION HALL": ["1_CLEANUP"],
         }
         
         # Track edited code per object
@@ -305,7 +322,8 @@ class PuzzleState(BaseState):
         """Setup the detention hall room layout."""
         # Add ONLY the puzzle object for now (simplified for testing)
         # Digital keypad sprite will be loaded and displayed by the room renderer
-        self.room_renderer.add_object(2, 5, "🔐 Digital Keypad", (100, 100, 150))
+        # self.room_renderer.add_object(2, 5, "🔐 Digital Keypad", (100, 100, 150))
+        self.room_renderer.add_object(2, 0, "Graffiti-Covered Chalkboard", (100, 100, 150))
         
         # Commented out other objects for cleaner testing:
         # self.room_renderer.add_object(4, 2, "🗄️ Cabinet", (80, 80, 80))
@@ -535,6 +553,13 @@ class PuzzleState(BaseState):
             if event.button == 1:  # Left click
                 mouse_x, mouse_y = event.pos
                 
+                # Check Speech Bubble close button (highest priority)
+                if self.speech_bubble.visible and hasattr(self.speech_bubble, 'close_button_rect'):
+                    if self.speech_bubble.close_button_rect.collidepoint(mouse_x, mouse_y):
+                        print(f"[UI] Speech bubble close button clicked")
+                        self.speech_bubble.hide()
+                        return
+                
                 # Handle drag-drop workspace (higher priority)
                 if self.drag_workspace.visible:
                     result = self.drag_workspace.handle_mouse_down((mouse_x, mouse_y))
@@ -558,24 +583,32 @@ class PuzzleState(BaseState):
                     self.snippet_ui.handle_click((mouse_x, mouse_y), self.snippet_inventory)
                     return
                 
-                # Check hint button click (if terminal visible and button exists)
-                if self.terminal_visible and self.hint_button_rect and self.hint_button_rect.collidepoint(mouse_x, mouse_y):
-                    # Handle hint button click
-                    if self.current_puzzle_id:
-                        if self.show_hint:
-                            # Toggle off
-                            self.show_hint = False
-                            self.hint_text = ""
-                        else:
-                            # Toggle on and generate hint
-                            self.show_hint = True
-                            self.hint_count += 1  # Increment hint counter
+                # Check Terminal Workspace buttons (only if terminal visible)
+                if self.terminal_visible:
+                    print(f"[HINT DEBUG] Terminal is visible, checking buttons...")
+                    print(f"[HINT DEBUG] Run button rect: {self.terminal_run_button_rect}")
+                    
+                    # Check Run Button click
+                    if self.terminal_run_button_rect.collidepoint(mouse_x, mouse_y):
+                        print(f"[HINT DEBUG] Run button clicked!")
+                        self._try_submit_code()
+                        return
+                        
+                    # Check Hint Button click (the one next to code editor)
+                    if self.hint_button_rect and self.hint_button_rect.collidepoint(mouse_x, mouse_y):
+                        print(f"[HINT DEBUG] 🎯 AI HINT BUTTON CLICKED!")
+                        print(f"[HINT DEBUG] current_puzzle_id: {self.current_puzzle_id}")
+                        print(f"[HINT DEBUG] hint_count: {self.hint_count}")
+                        
+                        if self.current_puzzle_id:
+                            print(f"[HINT DEBUG] ✅ Puzzle ID exists, generating hint...")
+                            print(f"[HINT DEBUG] Calling _generate_ai_hint() to show Alex's speech bubble")
+                            self.hint_count += 1
                             self._generate_ai_hint()
-                    else:
-                        # No puzzle loaded - show toast
-                        self._show_toast("No puzzle loaded. Interact with a puzzle object first!")
-                    return  # Don't process other clicks
-                
+                        else:
+                            print(f"[HINT DEBUG] ❌ ERROR: No current_puzzle_id!")
+                        return
+
                 # Check which area was clicked to set focus
                 if (self.code_editor.x <= mouse_x <= self.code_editor.x + self.code_editor.width and
                     self.code_editor.y <= mouse_y <= self.code_editor.y + self.code_editor.height):
@@ -583,8 +616,8 @@ class PuzzleState(BaseState):
                     self.focused_area = "editor"
                     
                     # Calculate which line was clicked
-                    padding_top = 50
-                    line_height = 30
+                    padding_top = 20 # Updated padding for new UI
+                    line_height = 25 # Tighter line height for the new look
                     start_y = self.code_editor.y + padding_top
                     relative_y = mouse_y - start_y
                     clicked_line = relative_y // line_height
@@ -1026,6 +1059,15 @@ class PuzzleState(BaseState):
                 self.terminal_visible = True
                 self.focused_area = "editor"
                 pygame.key.start_text_input()  # Enable text input for code editing
+        else:
+            # Closing terminal - save current code state
+            if self.current_interactable and self.focused_area == "editor":
+                self.object_code_states[self.current_interactable] = self.code_editor.get_edited_code()
+                
+            self.terminal_visible = False
+            self.focused_area = "room"
+            pygame.key.stop_text_input()  # Disable text input when terminal closed
+
     
     def _exit_room(self):
         """Exit the completed room and return to level select."""
@@ -1046,6 +1088,7 @@ class PuzzleState(BaseState):
     def _get_object_dialogue(self, object_name: str) -> str:
         """Get Alex's dialogue for a specific object."""
         dialogues = {
+            "Graffiti-Covered Chalkboard": "Look at all this cursed graffiti! We need to clean it up by balancing the magic friction.",
             "🔐 Digital Keypad": "The digital keypad is stuck! It's not counting students correctly. Can you fix the code?",
             "📚 Bookshelf": "These books won't sort properly! The counter isn't incrementing. Can you fix the code?",
             "🗂️ Card Catalog": "The card catalog system is broken! Something's wrong with the loop logic.",
@@ -1071,11 +1114,6 @@ class PuzzleState(BaseState):
         """Load the appropriate puzzle code for an object."""
         print(f"[PUZZLE LOAD] Loading puzzle for object: {object_name}")  # Debug log
         
-        # Check if we have saved code for this object
-        if object_name in self.object_code_states:
-            self.code_editor.set_code(self.object_code_states[object_name])
-            return
-        
         # Get puzzle ID for this object
         puzzle_id = self.object_puzzle_map.get(object_name)
         print(f"[PUZZLE LOAD] Puzzle ID for {object_name}: {puzzle_id}")  # Debug log
@@ -1084,11 +1122,7 @@ class PuzzleState(BaseState):
             # Load the appropriate puzzle
             puzzle_map = {
                 # Level 1: Detention Hall
-                "1A": Puzzle1AAttendance,
-                "1B": Puzzle1BLoopCounter,
-                "1C": Puzzle1CConditional,
-                "1D": Puzzle1DAccumulator,
-                "1E": Puzzle1EFinalChallenge,
+                "1_CLEANUP": Puzzle1CursedCleanup,
                 # Level 2: Library
                 "2A": Puzzle2ABookSorting,
                 "2B": Puzzle2BCandleLighting,
@@ -1099,12 +1133,21 @@ class PuzzleState(BaseState):
             
             puzzle_class = puzzle_map.get(puzzle_id)
             if puzzle_class:
-                temp_puzzle = puzzle_class()
-                print(f"[PUZZLE LOAD] Created puzzle object: {temp_puzzle.__class__.__name__}")  # Debug log
-                self.puzzle = temp_puzzle  # **FIX: Store the puzzle object**
-                self.code_editor.set_code(temp_puzzle.get_buggy_code())
-                self.current_puzzle_id = puzzle_id
-                self.hint_count = 0  # Reset hint counter for new puzzle
+                # Re-use existing puzzle instance if same type (preserves data like random lists)
+                if not self.puzzle or not isinstance(self.puzzle, puzzle_class) or self.current_puzzle_id != puzzle_id:
+                    temp_puzzle = puzzle_class()
+                    print(f"[PUZZLE LOAD] Created new puzzle object: {temp_puzzle.__class__.__name__}")
+                    self.puzzle = temp_puzzle
+                    self.current_puzzle_id = puzzle_id
+                    self.hint_count = 0  # Reset hints for new puzzle object
+                
+                # Load stored edited code if available, otherwise original buggy code
+                if object_name in self.object_code_states:
+                    print(f"[PUZZLE LOAD] Loading saved code state for {object_name}")
+                    self.code_editor.set_code(self.object_code_states[object_name])
+                else:
+                    self.code_editor.set_code(self.puzzle.get_buggy_code())
+
                 print(f"[PUZZLE LOAD] Puzzle loaded: ID={puzzle_id}, hint_count reset to 0")  # Debug log
             else:
                 print(f"[PUZZLE LOAD] ERROR: Puzzle class not found for {puzzle_id}")  # Debug log
@@ -1206,12 +1249,15 @@ class PuzzleState(BaseState):
         
         if not self.llm_assistant.llm:
             # No AI available, use static fallback
-            self.hint_text = self.puzzle.get_alex_hint()
+            fallback_hint = self.puzzle.get_alex_hint()
+            self.hint_text = fallback_hint
+            self.speech_bubble.show_message(fallback_hint, typewriter=True, auto_hide_frames=600)
             return
         
-        # Start loading
+        # Start loading - show immediate feedback
         self.hint_loading = True
         self.hint_text = "🤔 Alex is thinking..."
+        self.speech_bubble.show_message("🤔 Alex is thinking...", typewriter=False, auto_hide_frames=0)
         
         # Generate hint in background thread
         def generate_hint_async():
@@ -1236,10 +1282,16 @@ class PuzzleState(BaseState):
                 )
                 
                 self.hint_text = hint
+                # Show hint in Alex's speech bubble with typewriter effect
+                self.speech_bubble.show_message(hint, typewriter=True, auto_hide_frames=0)
             except Exception as e:
                 print(f"Error generating AI hint: {e}")
+                import traceback
+                traceback.print_exc()
                 # Fallback to static hint
-                self.hint_text = self.puzzle.get_alex_hint()
+                fallback = self.puzzle.get_alex_hint()
+                self.hint_text = fallback
+                self.speech_bubble.show_message(fallback, typewriter=True, auto_hide_frames=0)
             finally:
                 self.hint_loading = False
         
@@ -1517,6 +1569,14 @@ class PuzzleState(BaseState):
                 # Update exit door visuals
                 self._unlock_exit_door()
                 
+                # Determine level number to mark as completed
+                level_num = 1
+                if self.puzzle.puzzle_id.startswith("2"):
+                    level_num = 2
+                
+                # Mark level as completed and unlock next level
+                self.game_app.save_manager.complete_level(level_num)
+                
                 # Show completion speech
                 self.speech_bubble.show_message(
                     "Amazing work! You've solved all the puzzles. The exit door is now unlocked!",
@@ -1533,52 +1593,79 @@ class PuzzleState(BaseState):
                 self.room_renderer.room_objects[i] = (grid_x, grid_y, f"🔓 {name[2:]}", (100, 255, 100))
     
     def _draw_speech_bubble(self):
-        """Draw speech bubble - above Alex when exploring, top left when terminal is open."""
-        if self.terminal_visible:
-            # Draw in top left corner when terminal is visible
-            self.speech_bubble.draw(self.screen, 30, 120, anchor="top-left")
-        else:
-            # Draw above Alex when exploring the room
-            if len(self.room_renderer.npcs) > self.alex_npc_index:
-                alex_x, alex_y, _, _ = self.room_renderer.npcs[self.alex_npc_index]
-                # Convert to screen coordinates
-                screen_x = self.room_renderer.x + alex_x
-                screen_y = self.room_renderer.y + alex_y
-                # Draw bubble above Alex
-                self.speech_bubble.draw(self.screen, int(screen_x), int(screen_y), anchor="bottom")
+        """Draw speech bubble - fixed at bottom right as a UI element with Alex's avatar."""
+        if self.speech_bubble.visible:
+            # Draw at fixed bottom-right position
+            self.speech_bubble.draw(self.screen, 0, 0, anchor="bottom-right", avatar=self.alex_avatar)
     
     def _draw_terminal(self):
-        """Draw terminal (code editor and console) with fade effect."""
+        """Draw terminal (code editor and console) with modular workspace frame for consistency."""
         # Create a semi-transparent surface for fade effect
         if self.terminal_alpha < 255:
             terminal_surface = pygame.Surface((self.width, self.height), pygame.SRCALPHA)
+            terminal_surface.fill((0, 0, 0, 0)) # Clear surface
         else:
             terminal_surface = self.screen
         
-        # Draw dark overlay behind terminal
+        # 1. Dark overlay behind terminal
         overlay_alpha = int(self.terminal_alpha * 0.7)
         overlay = pygame.Surface((self.width, self.height), pygame.SRCALPHA)
-        overlay.fill((0, 0, 0, overlay_alpha))
+        overlay.fill((0, 0, 10, overlay_alpha))
         terminal_surface.blit(overlay, (0, 0))
         
-        # Draw code editor
+        # 2. Draw Workspace Frame (Consistency with Drag-Drop)
+        ws_x, ws_y, ws_w, ws_h = 150, 50, 900, 800
+        
+        # Layered border effect
+        for i in range(3, 0, -1):
+            offset = (3 - i) * 2
+            border_alpha = 80 + (i * 40)
+            inner_rect = (ws_x + offset, ws_y + offset, ws_w - offset * 2, ws_h - offset * 2)
+            pygame.draw.rect(terminal_surface, (20 + i * 10, 30 + i * 15, 45 + i * 10, border_alpha), 
+                           inner_rect, border_radius=15)
+        
+        # Outer glow border
+        pygame.draw.rect(terminal_surface, (80, 140, 200, 255), (ws_x, ws_y, ws_w, ws_h), 4, border_radius=15)
+        
+        # Title with emoji
+        emoji = self.font_emoji.render("💻", True, WHITE)
+        terminal_surface.blit(emoji, (ws_x + 20, ws_y + 20))
+        title_text = self.puzzle.title if self.puzzle else "SYSTEM TERMINAL"
+        title = self.font_title.render(f" {title_text}", True, WHITE)
+        terminal_surface.blit(title, (ws_x + 50, ws_y + 20))
+        
+        # Synopsis/Description area - REMOVED as per user request to use separate box
+            
+        # 3. Draw Buttons
+        # Run Button
+        mouse_pos = pygame.mouse.get_pos()
+        is_hover_run = self.terminal_run_button_rect.collidepoint(mouse_pos)
+        run_color = (80, 180, 100) if is_hover_run else (60, 140, 80)
+        pygame.draw.rect(terminal_surface, run_color, self.terminal_run_button_rect, border_radius=8)
+        pygame.draw.rect(terminal_surface, (100, 180, 120), self.terminal_run_button_rect, 2, border_radius=8)
+        run_text = self.font_small.render("Run", True, WHITE)
+        run_text_rect = run_text.get_rect(center=self.terminal_run_button_rect.center)
+        terminal_surface.blit(run_text, run_text_rect)
+        
+        # 4. Draw code editor and console
         if self.terminal_alpha >= 255:
             self.code_editor.draw(terminal_surface)
+            self.console.draw(terminal_surface)
         else:
             # Pre-render to temporary surface for fade
             editor_surface = pygame.Surface((self.code_editor.width, self.code_editor.height), pygame.SRCALPHA)
             self.code_editor.draw(editor_surface)
             editor_surface.set_alpha(self.terminal_alpha)
             terminal_surface.blit(editor_surface, (self.code_editor.x, self.code_editor.y))
-        
-        # Draw console
-        if self.terminal_alpha >= 255:
-            self.console.draw(terminal_surface)
-        else:
+            
             console_surface = pygame.Surface((self.console.width, self.console.height), pygame.SRCALPHA)
             self.console.draw(console_surface)
             console_surface.set_alpha(self.terminal_alpha)
             terminal_surface.blit(console_surface, (self.console.x, self.console.y))
+        
+        # 5. Controls Tip
+        controls_text = self.font_small.render("[ESC] Close  [ENTER] Execute Solution", True, (150, 150, 150))
+        terminal_surface.blit(controls_text, (ws_x + 20, ws_y + ws_h - 35))
         
         # Blit terminal surface if it's separate
         if self.terminal_alpha < 255:
@@ -1845,7 +1932,7 @@ class PuzzleState(BaseState):
     
     # --- Box dimensions and position (top right) ---
         box_width = 500
-        box_height = 110
+        box_height = 160
         box_x = self.width - box_width - 15
         box_y = 15
         padding = 12
@@ -1858,7 +1945,7 @@ class PuzzleState(BaseState):
     # Background (RGBA — last value controls transparency)
         pygame.draw.rect(
             box_surface,
-            (15, 15, 25, 135),  # adjust 135 for more/less transparency
+            (15, 15, 25, 220),  # More opaque for readability
             box_surface.get_rect(),
             border_radius=16
         )
@@ -1915,10 +2002,10 @@ class PuzzleState(BaseState):
         if current_line:
             lines.append(current_line.strip())
 
-    # --- Render wrapped lines (limit to 3 lines) ---
+    # --- Render wrapped lines (limit to 6 lines) ---
         y_offset = box_y + padding + 25
 
-        for line in lines[:3]:
+        for line in lines[:6]:
             line_text = self.font_synopsis.render(line, True, WHITE)
             self.screen.blit(line_text, (box_x + padding, y_offset))
             y_offset += 20
