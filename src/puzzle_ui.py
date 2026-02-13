@@ -26,6 +26,7 @@ class CodeEditor:
         self.code_lines = []
         self.cursor_line = 0
         self.cursor_pos = 0  # Position within the line being edited
+        self.view_top_line = 0  # First visible line index (viewport scroll)
         try:
             self.font_mono = pygame.font.Font(FONT_CODE_PATH, FONT_SIZE_CODE)
         except:
@@ -38,6 +39,8 @@ class CodeEditor:
         self.scanline_surface = None
         self.edited_lines = {}  # Dict to track edited lines
         self.enable_syntax_highlight = True  # Toggle for syntax highlighting
+        self.gutter_hints = {}  # Optional per-line hints (0-indexed line -> hint text)
+        self.gutter_hint_color = (255, 220, 120)
         
         # Load CRT terminal background image using absolute path
         try:
@@ -56,8 +59,47 @@ class CodeEditor:
             bug_line: Ignored - no hints! Students find bugs themselves
         """
         self.code_lines = code.strip().split('\n')
+        self.cursor_line = 0
+        self.cursor_pos = 0
+        self.view_top_line = 0
         self.highlight_line = -1  # Never highlight - students learn by finding bugs!
         self.edited_lines = {}  # Reset edited lines
+        self.gutter_hints = {}
+
+    def _get_visible_line_count(self) -> int:
+        """Return number of full code rows visible in editor viewport."""
+        line_height = 30
+        padding_top = 50
+        bottom_padding = 60
+        usable = max(0, self.height - padding_top - bottom_padding)
+        return max(1, usable // line_height)
+
+    def ensure_cursor_visible(self):
+        """Adjust viewport so cursor line is visible."""
+        if not self.code_lines:
+            self.view_top_line = 0
+            self.cursor_line = 0
+            self.cursor_pos = 0
+            return
+
+        self.cursor_line = max(0, min(self.cursor_line, len(self.code_lines) - 1))
+        visible_count = self._get_visible_line_count()
+
+        if self.cursor_line < self.view_top_line:
+            self.view_top_line = self.cursor_line
+        elif self.cursor_line >= self.view_top_line + visible_count:
+            self.view_top_line = self.cursor_line - visible_count + 1
+
+        max_top = max(0, len(self.code_lines) - visible_count)
+        self.view_top_line = max(0, min(self.view_top_line, max_top))
+
+    def set_gutter_hints(self, hints: dict):
+        """Set optional line hints for gutter markers.
+
+        Args:
+            hints: Dict[int, str] where key is 0-indexed line number
+        """
+        self.gutter_hints = hints.copy() if hints else {}
     
     def edit_line(self, line_num: int, new_content: str):
         """Edit a specific line."""
@@ -200,13 +242,17 @@ class CodeEditor:
             line_height = 30  # Line height to match font size
             padding_left = 30  # Left padding from bezel
             padding_top = 50  # Top padding from bezel
+            visible_count = self._get_visible_line_count()
+            self.ensure_cursor_visible()
             
             # Start from top-left, not centered
             current_y = self.y + padding_top
             
-            for i, line in enumerate(self.code_lines):
-                if current_y + line_height > self.y + self.height - 60:
+            for row in range(visible_count):
+                i = self.view_top_line + row
+                if i >= len(self.code_lines):
                     break
+                line = self.code_lines[i]
                 
                 # Get the actual line to display (edited or original)
                 display_line = self.edited_lines.get(i, line)
@@ -221,6 +267,11 @@ class CodeEditor:
                 # Render line number
                 line_num_text = self.font_mono.render(f"{i+1:2d}", True, self.line_num_color)
                 screen.blit(line_num_text, (self.x + padding_left, current_y))
+
+                # Optional hint marker in the line-number gutter.
+                if i in self.gutter_hints:
+                    hint_marker = self.font_mono.render("?", True, self.gutter_hint_color)
+                    screen.blit(hint_marker, (self.x + 8, current_y))
                 
                 # Render code text LEFT-ALIGNED with syntax highlighting
                 code_x = self.x + padding_left + 50  # Line numbers + spacing
@@ -257,6 +308,25 @@ class CodeEditor:
                 
                 current_y += line_height
 
+            # Inline hint bar for the currently selected line.
+            active_hint = self.gutter_hints.get(self.cursor_line)
+            if active_hint:
+                hint_rect = pygame.Rect(self.x + 12, self.y + self.height - 44, self.width - 24, 28)
+                pygame.draw.rect(screen, (40, 35, 20), hint_rect, border_radius=6)
+                pygame.draw.rect(screen, (180, 150, 80), hint_rect, 2, border_radius=6)
+                hint_text = f"Hint L{self.cursor_line + 1}: {active_hint}"
+                truncated = False
+                # Clip if too long for bar.
+                while hint_text and self.font_mono.size(hint_text)[0] > hint_rect.width - 12:
+                    hint_text = hint_text[:-1]
+                    truncated = True
+                if hint_text.endswith(" "):
+                    hint_text = hint_text[:-1]
+                if truncated and len(hint_text) > 3:
+                    hint_text = hint_text[:-3] + "..."
+                hint_surface = self.font_mono.render(hint_text, True, self.gutter_hint_color)
+                screen.blit(hint_surface, (hint_rect.x + 6, hint_rect.y + 4))
+
 
 class PuzzleConsole:
     """Console output display with CRT monitor aesthetic."""
@@ -271,7 +341,11 @@ class PuzzleConsole:
         self.is_error = False
         self.is_success = False
         self.last_output = ""  # Track last output for AI hint context
-        self.font_mono = pygame.font.Font(None, 20)  # Increased from 14 to 20
+        self.scroll_offset = 0  # For paging through output
+        try:
+            self.font_mono = pygame.font.Font(FONT_CODE_PATH, 24)
+        except Exception:
+            self.font_mono = pygame.font.Font(None, 24)
         self.bg_color = (10, 20, 10)  # Deep green/black
         self.text_color = (0, 255, 0)  # Bright green
         self.error_color = (255, 100, 100)  # Red
@@ -283,6 +357,7 @@ class PuzzleConsole:
         self.is_error = is_error
         self.is_success = False
         self.last_output = output  # Save for AI hint context
+        self.scroll_offset = 0  # Reset scroll when output changes
     
     def set_success(self, message: str):
         """Set a success message."""
@@ -290,6 +365,61 @@ class PuzzleConsole:
         self.is_error = False
         self.is_success = True
         self.last_output = message  # Save for AI hint context
+        self.scroll_offset = 0  # Reset scroll when output changes
+    
+    def _wrap_text(self, text: str, max_width: int) -> list:
+        """Wrap text to fit within max_width pixels, including long tokens."""
+        if text is None:
+            return [""]
+
+        wrapped_lines = []
+
+        for raw_line in str(text).split('\n'):
+            if raw_line == "":
+                wrapped_lines.append("")
+                continue
+
+            words = raw_line.split(' ')
+            current_line = ""
+
+            for word in words:
+                test_line = current_line + (" " if current_line else "") + word
+                if self.font_mono.size(test_line)[0] <= max_width:
+                    current_line = test_line
+                    continue
+
+                # Commit current line if it already has content.
+                if current_line:
+                    wrapped_lines.append(current_line)
+                    current_line = ""
+
+                # Handle single long words/tokens that exceed width.
+                if self.font_mono.size(word)[0] > max_width:
+                    chunk = ""
+                    for ch in word:
+                        test_chunk = chunk + ch
+                        if self.font_mono.size(test_chunk)[0] <= max_width:
+                            chunk = test_chunk
+                        else:
+                            if chunk:
+                                wrapped_lines.append(chunk)
+                            chunk = ch
+                    current_line = chunk
+                else:
+                    current_line = word
+
+            if current_line:
+                wrapped_lines.append(current_line)
+
+        return wrapped_lines if wrapped_lines else [""]
+    
+    def scroll_up(self, page_size: int = 1):
+        """Scroll up by one page (or a custom number of lines)."""
+        self.scroll_offset = max(0, self.scroll_offset - max(1, page_size))
+    
+    def scroll_down(self, max_scroll: int, page_size: int = 1):
+        """Scroll down by one page (or a custom number of lines)."""
+        self.scroll_offset = min(max_scroll, self.scroll_offset + max(1, page_size))
     
     def draw(self, screen: pygame.Surface):
         """Draw the console with CRT aesthetic."""
@@ -312,13 +442,33 @@ class PuzzleConsole:
             content_y = self.y + 50  # Below the label
             content_width = self.width - 40
             
-            # Split output into lines and wrap if needed
-            output_lines = self.output_text.split('\n')
+            # Wrap complete output while preserving explicit newlines.
+            wrapped_output_lines = self._wrap_text(self.output_text, content_width)
             
+            line_height = self.font_mono.get_height() + 4
+            max_lines_visible = (self.height - 60) // line_height  # Calculate how many lines fit
+            
+            # Clamp scroll offset to valid range
+            max_scroll = max(0, len(wrapped_output_lines) - max_lines_visible)
+            self.scroll_offset = min(self.scroll_offset, max_scroll)
+            
+            # Draw scroll indicator if there's more content
+            if len(wrapped_output_lines) > max_lines_visible:
+                total_pages = max(1, (len(wrapped_output_lines) + max_lines_visible - 1) // max_lines_visible)
+                current_page = min(total_pages, (self.scroll_offset // max_lines_visible) + 1)
+                scroll_text = f"[Page {current_page}/{total_pages}] Use ↑↓ to scroll"
+                scroll_font = pygame.font.Font(None, 16)
+                scroll_surface = scroll_font.render(scroll_text, True, (100, 150, 100))
+                screen.blit(scroll_surface, (self.x + 20, self.y + self.height - 25))
+            
+            # Draw visible lines starting from scroll offset
             current_y = content_y
-            for line in output_lines:
-                if current_y + 20 > self.y + self.height - 10:
+            for i in range(max_lines_visible):
+                line_idx = self.scroll_offset + i
+                if line_idx >= len(wrapped_output_lines):
                     break
+                
+                line = wrapped_output_lines[line_idx]
                 
                 # Determine color based on state
                 if self.is_success:
@@ -329,9 +479,10 @@ class PuzzleConsole:
                     text_color = self.text_color
                 
                 # Render output line
-                output_text_surface = self.font_mono.render(line, True, text_color)
-                screen.blit(output_text_surface, (content_x, current_y))
-                current_y += 20
+                if line:  # Only render non-empty lines
+                    output_text_surface = self.font_mono.render(line, True, text_color)
+                    screen.blit(output_text_surface, (content_x, current_y))
+                current_y += line_height
         
         # Scanline overlay
         scanline_surface = pygame.Surface((self.width, self.height), pygame.SRCALPHA)

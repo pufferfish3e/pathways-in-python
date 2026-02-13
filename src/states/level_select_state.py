@@ -22,8 +22,8 @@ class LevelSelectState(BaseState):
         },
         2: {
             'name': 'LIBRARY',
-            'concept': 'Loops & Iteration',
-            'puzzles': 5,
+            'concept': 'Data Structures (Stacks)',
+            'puzzles': 1,
             'first_puzzle': Puzzle2ABookSorting,
         },
         3: {

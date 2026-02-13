@@ -1,5 +1,6 @@
 """Puzzle state for displaying and solving puzzles in-game."""
 
+from cmath import rect
 import os
 import pygame
 import threading
@@ -10,8 +11,7 @@ from ..constants import *
 from ..puzzles import (
     Puzzle1AAttendance, Puzzle1BLoopCounter, Puzzle1CConditional, 
     Puzzle1DAccumulator, Puzzle1EFinalChallenge,
-    Puzzle2ABookSorting, Puzzle2BCandleLighting, Puzzle2CBookshelf, 
-    Puzzle2DCardCatalog, Puzzle2EMasterArchive
+    Puzzle2ABookSorting,
 )
 from ..llm_integration import LLMPuzzleAssistant
 from ..snippet_system import SnippetInventory, SnippetLibrary, CollectibleSnippet
@@ -107,6 +107,12 @@ class PuzzleState(BaseState):
         self.terminal_visible = False
         self.terminal_alpha = 0  # For fade effect (0-255)
         self.fade_speed = 15  # Alpha change per frame
+        self.haunted_terminal_loaded = False  # Track terminal init for custom haunted checkpoint
+        self.haunted_terminal_closed = False  # Allow player to close terminal during checkpoint 5
+        self.haunted_run_button_rect = None
+        self.haunted_close_button_rect = None
+        self.haunted_hint_button_rect = None
+        self.haunted_open_button_rect = None
         self.current_interactable = None  # Object player can interact with
         self.interaction_distance = 50  # pixels
         
@@ -125,15 +131,12 @@ class PuzzleState(BaseState):
             "🚪 Locked Door": "1E",
             # Level 2: Library
             "📚 Bookshelf": "2A",
-            "🕯️ Candelabra": "2B",
-            "📖 Reading Table": "2C",
-            "🗂️ Card Catalog": "2D",
-            "🚪 Master Archive": "2E",
+            "🚪 Master Archive": "2A",
         }
         
         # Room puzzle definitions
         self.room_puzzles = {
-            "LIBRARY": ["2A", "2B", "2C", "2D", "2E"],
+            "LIBRARY": ["2A"],
             "DETENTION HALL": ["1A", "1B", "1C", "1D", "1E"],
         }
         
@@ -148,6 +151,10 @@ class PuzzleState(BaseState):
         self.show_completion_message = False
         self.completion_timer = 0
         self.completion_duration = 180  # 3 seconds
+
+        # Full-screen level complete page
+        self.level_complete_page_active = False
+        self.level_complete_level_num = 1
         
         # Success explanation panel
         self.show_success_explanation = False
@@ -486,6 +493,7 @@ class PuzzleState(BaseState):
         """Called when entering this state."""
         pygame.key.stop_text_input()  # Start with text input OFF
         self.intro_timer = 0
+        self.current_puzzle_id = self.puzzle.puzzle_id
         
         # Check if intro has been viewed before
         level_intro_id = f"level_{self.puzzle.puzzle_id[0]}_intro"
@@ -494,6 +502,22 @@ class PuzzleState(BaseState):
         
         else:
             self.intro_active = True  # Show intro first time
+
+        # Custom puzzle mode: Haunted Library runs as a direct room/state.
+        if self.puzzle.mode == "haunted-library":
+            self.focused_area = "room"
+            self.terminal_visible = False
+            self.haunted_terminal_loaded = False
+            self.haunted_terminal_closed = False
+            self.haunted_run_button_rect = None
+            self.haunted_close_button_rect = None
+            self.haunted_hint_button_rect = None
+            self.haunted_open_button_rect = None
+            self.console.set_output("", is_error=False)
+            if hasattr(self.puzzle, "start_haunted_library"):
+                self.puzzle.start_haunted_library(self.width, self.height, self.llm_assistant)
+            return
+
         # Load saved inventory
         saved_snippet_ids = self.game_app.save_manager.load_inventory()
         for snippet_id in saved_snippet_ids:
@@ -517,6 +541,12 @@ class PuzzleState(BaseState):
     
     def handle_events(self, event):
         """Handle input during puzzle - allows inline code editing."""
+        # Level complete page takes over input until dismissed.
+        if self.level_complete_page_active:
+            if event.type == pygame.KEYDOWN and event.key in (pygame.K_RETURN, pygame.K_SPACE, pygame.K_ESCAPE):
+                self.game_app.change_state(GameStateEnum.LEVEL_SELECT)
+            return
+
         # Handle exit confirmation dialog
         if self.show_exit_confirm:
             if event.type == pygame.KEYDOWN:
@@ -530,7 +560,20 @@ class PuzzleState(BaseState):
         # Skip input during intro
         if self.intro_active:
             return
-        
+
+        if self.puzzle.mode == "haunted-library":
+            if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+                self.show_exit_confirm = True
+                return
+
+            # Route terminal-specific controls first (open/close/run/editor input).
+            if self._handle_haunted_terminal_event(event):
+                return
+
+            if hasattr(self.puzzle, "handle_haunted_event"):
+                self.puzzle.handle_haunted_event(event)
+            return
+
         if event.type == pygame.MOUSEBUTTONDOWN:
             if event.button == 1:  # Left click
                 mouse_x, mouse_y = event.pos
@@ -558,7 +601,7 @@ class PuzzleState(BaseState):
                     self.snippet_ui.handle_click((mouse_x, mouse_y), self.snippet_inventory)
                     return
                 
-                # Check hint button click (if terminal visible and button exists)
+                # Check hint button click (only when terminal is open)
                 if self.terminal_visible and self.hint_button_rect and self.hint_button_rect.collidepoint(mouse_x, mouse_y):
                     # Handle hint button click
                     if self.current_puzzle_id:
@@ -587,7 +630,8 @@ class PuzzleState(BaseState):
                     line_height = 30
                     start_y = self.code_editor.y + padding_top
                     relative_y = mouse_y - start_y
-                    clicked_line = relative_y // line_height
+                    visible_row = relative_y // line_height
+                    clicked_line = self.code_editor.view_top_line + visible_row
                     
                     if 0 <= clicked_line < len(self.code_editor.code_lines):
                         self.code_editor.cursor_line = clicked_line
@@ -602,6 +646,15 @@ class PuzzleState(BaseState):
                             self.code_editor.cursor_pos = min(len(current_line), max(0, relative_x // char_width))
                         else:
                             self.code_editor.cursor_pos = 0
+                        if hasattr(self.code_editor, "ensure_cursor_visible"):
+                            self.code_editor.ensure_cursor_visible()
+                elif (
+                    self.terminal_visible
+                    and self.console.x <= mouse_x <= self.console.x + self.console.width
+                    and self.console.y <= mouse_y <= self.console.y + self.console.height
+                ):
+                    # Clicked on console area
+                    self.focused_area = "console"
                 
                 elif (self.room_renderer.x <= mouse_x <= self.room_renderer.x + self.room_renderer.width and
                       self.room_renderer.y <= mouse_y <= self.room_renderer.y + self.room_renderer.height):
@@ -615,7 +668,7 @@ class PuzzleState(BaseState):
         
         # Track mouse hover for hint button
         if event.type == pygame.MOUSEMOTION:
-            if self.terminal_visible and self.hint_button_rect:
+            if self.hint_button_rect:
                 self.hint_button_hover = self.hint_button_rect.collidepoint(event.pos)
         
         elif event.type == pygame.TEXTINPUT:
@@ -626,6 +679,7 @@ class PuzzleState(BaseState):
                 self.code_editor.edit_line(self.code_editor.cursor_line, new_line)
                 self.code_editor.cursor_pos += len(event.text)
         elif event.type == pygame.KEYDOWN:
+            mods = pygame.key.get_mods()
             if event.key == pygame.K_ESCAPE:
                 # Close workspace if visible, otherwise show exit confirmation
                 if self.drag_workspace.visible:
@@ -634,20 +688,40 @@ class PuzzleState(BaseState):
                 else:
                     # Show confirmation dialog
                     self.show_exit_confirm = True
-            elif event.key == pygame.K_RETURN:
+            elif (
+                self.terminal_visible
+                and self.focused_area == "editor"
+                and event.key == pygame.K_v
+                and (mods & pygame.KMOD_CTRL)
+            ):
+                # Paste from clipboard into terminal editor (supports multiline/indentation)
+                self._editor_paste_from_clipboard()
+            elif event.key == pygame.K_F5:
                 # Validate drag-drop solution or submit code
                 if self.drag_workspace.visible and self.focused_area == "workspace":
                     self._validate_drag_drop_solution()
                 elif self.terminal_visible:  # Only submit if terminal is visible
                     self._try_submit_code()
-            elif event.key == pygame.K_UP:
+            elif event.key == pygame.K_UP and self.drag_workspace.visible and self.focused_area == "workspace":
                 # Scroll keywords up in workspace
-                if self.drag_workspace.visible and self.focused_area == "workspace":
-                    self.drag_workspace.scroll_up()
-            elif event.key == pygame.K_DOWN:
+                self.drag_workspace.scroll_up()
+            elif event.key == pygame.K_DOWN and self.drag_workspace.visible and self.focused_area == "workspace":
                 # Scroll keywords down in workspace
-                if self.drag_workspace.visible and self.focused_area == "workspace":
-                    self.drag_workspace.scroll_down()
+                self.drag_workspace.scroll_down()
+            elif self.terminal_visible and event.key in (pygame.K_UP, pygame.K_DOWN):
+                # Terminal output paging (works while focus is editor or console)
+                line_height = self.console.font_mono.get_height() + 4
+                max_lines_visible = max(1, (self.console.height - 60) // line_height)
+                wrapped_output_lines = self.console._wrap_text(self.console.output_text, self.console.width - 40)
+                max_scroll = max(0, len(wrapped_output_lines) - max_lines_visible)
+
+                if event.key == pygame.K_UP:
+                    self.console.scroll_up(page_size=max_lines_visible)
+                else:
+                    self.console.scroll_down(max_scroll=max_scroll, page_size=max_lines_visible)
+            elif self.terminal_visible and self.focused_area == "editor" and event.key == pygame.K_RETURN:
+                # Enter inserts a newline in terminal editor (no longer submits)
+                self._editor_insert_newline()
             elif event.key == pygame.K_e:
                 # Interaction key - only when in room mode (not editing)
                 if self.focused_area == "room":
@@ -671,17 +745,7 @@ class PuzzleState(BaseState):
                     self.drag_workspace.hide()
             # Editor controls - only when editor is focused AND terminal is visible
             elif self.focused_area == "editor" and self.terminal_visible:
-                if event.key == pygame.K_UP:
-                    # Move to previous line
-                    if self.code_editor.cursor_line > 0:
-                        self.code_editor.cursor_line -= 1
-                        self.code_editor.cursor_pos = 0
-                elif event.key == pygame.K_DOWN:
-                    # Move to next line
-                    if self.code_editor.cursor_line < len(self.code_editor.code_lines) - 1:
-                        self.code_editor.cursor_line += 1
-                        self.code_editor.cursor_pos = 0
-                elif event.key == pygame.K_LEFT:
+                if event.key == pygame.K_LEFT:
                     # Move cursor left
                     if self.code_editor.cursor_pos > 0:
                         self.code_editor.cursor_pos -= 1
@@ -697,7 +761,402 @@ class PuzzleState(BaseState):
                         new_line = current_line[:self.code_editor.cursor_pos - 1] + current_line[self.code_editor.cursor_pos:]
                         self.code_editor.edit_line(self.code_editor.cursor_line, new_line)
                         self.code_editor.cursor_pos -= 1
-    
+
+    def _handle_haunted_terminal_event(self, event) -> bool:
+        """Handle code editor input for haunted checkpoint 5 terminal."""
+        if event.type == pygame.KEYDOWN:
+            mods = pygame.key.get_mods()
+            if (
+                self.terminal_visible
+                and self.focused_area == "editor"
+                and event.key == pygame.K_v
+                and (mods & pygame.KMOD_CTRL)
+            ):
+                # Paste from clipboard into haunted terminal editor.
+                self._editor_paste_from_clipboard()
+                return True
+            if event.key == pygame.K_F5 and self.terminal_visible:
+                self._submit_haunted_terminal_code()
+                return True
+            if event.key == pygame.K_F4 and self.terminal_visible:
+                self.haunted_terminal_closed = True
+                self.terminal_visible = False
+                pygame.key.stop_text_input()
+                return True
+            if event.key == pygame.K_t and self._is_haunted_terminal_needed():
+                self.haunted_terminal_closed = False
+                return True
+            if self.terminal_visible and event.key in (pygame.K_UP, pygame.K_DOWN):
+                # Up/Down are reserved for terminal output paging in haunted terminal.
+                line_height = self.console.font_mono.get_height() + 4
+                max_lines_visible = max(1, (self.console.height - 60) // line_height)
+                wrapped_output_lines = self.console._wrap_text(self.console.output_text, self.console.width - 40)
+                max_scroll = max(0, len(wrapped_output_lines) - max_lines_visible)
+                if event.key == pygame.K_UP:
+                    self.console.scroll_up(page_size=max_lines_visible)
+                else:
+                    self.console.scroll_down(max_scroll=max_scroll, page_size=max_lines_visible)
+                return True
+
+        if not self.terminal_visible:
+            if (
+                event.type == pygame.MOUSEBUTTONDOWN
+                and event.button == 1
+                and self.haunted_open_button_rect
+                and self.haunted_open_button_rect.collidepoint(event.pos)
+                and self._is_haunted_terminal_needed()
+            ):
+                self.haunted_terminal_closed = False
+                return True
+            return False
+
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            # Terminal action buttons
+            if self.haunted_run_button_rect and self.haunted_run_button_rect.collidepoint(event.pos):
+                self._submit_haunted_terminal_code()
+                return True
+            if self.haunted_close_button_rect and self.haunted_close_button_rect.collidepoint(event.pos):
+                self.haunted_terminal_closed = True
+                self.terminal_visible = False
+                pygame.key.stop_text_input()
+                return True
+            if self.haunted_hint_button_rect and self.haunted_hint_button_rect.collidepoint(event.pos):
+                if hasattr(self.puzzle, "handle_haunted_event"):
+                    self.puzzle.handle_haunted_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_h))
+                return True
+
+            mouse_x, mouse_y = event.pos
+            if (
+                self.code_editor.x <= mouse_x <= self.code_editor.x + self.code_editor.width
+                and self.code_editor.y <= mouse_y <= self.code_editor.y + self.code_editor.height
+            ):
+                self.focused_area = "editor"
+                padding_top = 50
+                line_height = 30
+                start_y = self.code_editor.y + padding_top
+                relative_y = mouse_y - start_y
+                visible_row = relative_y // line_height
+                clicked_line = self.code_editor.view_top_line + visible_row
+                if 0 <= clicked_line < len(self.code_editor.code_lines):
+                    self.code_editor.cursor_line = clicked_line
+                    padding_left = 30
+                    code_x = self.code_editor.x + padding_left + 50
+                    relative_x = mouse_x - code_x
+                    if relative_x > 0:
+                        current_line = self.code_editor.edited_lines.get(
+                            clicked_line, self.code_editor.code_lines[clicked_line]
+                        )
+                        char_width = self.code_editor.font_mono.size("W")[0]
+                        self.code_editor.cursor_pos = min(len(current_line), max(0, relative_x // char_width))
+                    else:
+                        self.code_editor.cursor_pos = 0
+                    if hasattr(self.code_editor, "ensure_cursor_visible"):
+                        self.code_editor.ensure_cursor_visible()
+            elif (
+                self.console.x <= mouse_x <= self.console.x + self.console.width
+                and self.console.y <= mouse_y <= self.console.y + self.console.height
+            ):
+                self.focused_area = "console"
+            return True
+
+        if event.type == pygame.TEXTINPUT:
+            if self.focused_area == "editor" and event.text:
+                current_line = self.code_editor.edited_lines.get(
+                    self.code_editor.cursor_line, self.code_editor.code_lines[self.code_editor.cursor_line]
+                )
+                new_line = (
+                    current_line[: self.code_editor.cursor_pos]
+                    + event.text
+                    + current_line[self.code_editor.cursor_pos :]
+                )
+                self.code_editor.edit_line(self.code_editor.cursor_line, new_line)
+                self.code_editor.cursor_pos += len(event.text)
+            return True
+
+        if event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_h and hasattr(self.puzzle, "handle_haunted_event"):
+                self.puzzle.handle_haunted_event(event)
+                return True
+            if event.key == pygame.K_RETURN and self.focused_area == "editor":
+                # Enter inserts newline in haunted terminal editor.
+                self._editor_insert_newline()
+                return True
+            if event.key == pygame.K_TAB:
+                self.focused_area = "editor"
+                return True
+
+            if self.focused_area == "editor":
+                if event.key == pygame.K_LEFT:
+                    if self.code_editor.cursor_pos > 0:
+                        self.code_editor.cursor_pos -= 1
+                    return True
+                if event.key == pygame.K_RIGHT:
+                    current_line = self.code_editor.edited_lines.get(
+                        self.code_editor.cursor_line, self.code_editor.code_lines[self.code_editor.cursor_line]
+                    )
+                    if self.code_editor.cursor_pos < len(current_line):
+                        self.code_editor.cursor_pos += 1
+                    return True
+                if event.key == pygame.K_BACKSPACE:
+                    if self.code_editor.cursor_pos > 0:
+                        current_line = self.code_editor.edited_lines.get(
+                            self.code_editor.cursor_line, self.code_editor.code_lines[self.code_editor.cursor_line]
+                        )
+                        new_line = (
+                            current_line[: self.code_editor.cursor_pos - 1]
+                            + current_line[self.code_editor.cursor_pos :]
+                        )
+                        self.code_editor.edit_line(self.code_editor.cursor_line, new_line)
+                        self.code_editor.cursor_pos -= 1
+                    return True
+            # Consume all remaining keydown events while terminal is active.
+            return True
+
+        return False
+
+    def _editor_insert_newline(self):
+        """Insert a newline at the current cursor position in code editor."""
+        if not self.code_editor.code_lines:
+            self.code_editor.code_lines = [""]
+            self.code_editor.cursor_line = 0
+            self.code_editor.cursor_pos = 0
+            self.code_editor.edited_lines = {}
+            return
+
+        line_idx = self.code_editor.cursor_line
+        cursor_pos = self.code_editor.cursor_pos
+
+        # Materialize current editor state first.
+        lines = [
+            self.code_editor.edited_lines.get(i, self.code_editor.code_lines[i])
+            for i in range(len(self.code_editor.code_lines))
+        ]
+
+        current = lines[line_idx]
+        before = current[:cursor_pos]
+        after = current[cursor_pos:]
+
+        # Keep indentation level from current line (Python-friendly).
+        indent = before[: len(before) - len(before.lstrip(" "))]
+        extra_indent = "    " if before.rstrip().endswith(":") else ""
+
+        lines[line_idx] = before
+        lines.insert(line_idx + 1, indent + extra_indent + after)
+
+        self.code_editor.code_lines = lines
+        self.code_editor.edited_lines = {}
+        self.code_editor.cursor_line = line_idx + 1
+        self.code_editor.cursor_pos = len(indent + extra_indent)
+        if hasattr(self.code_editor, "ensure_cursor_visible"):
+            self.code_editor.ensure_cursor_visible()
+
+    def _editor_insert_text(self, text: str):
+        """Insert text at cursor, preserving multiline indentation and viewport state."""
+        if text is None:
+            return
+
+        normalized = text.replace("\r\n", "\n").replace("\r", "\n").replace("\t", "    ")
+
+        if not self.code_editor.code_lines:
+            self.code_editor.code_lines = [""]
+            self.code_editor.cursor_line = 0
+            self.code_editor.cursor_pos = 0
+
+        line_idx = self.code_editor.cursor_line
+        cursor_pos = self.code_editor.cursor_pos
+
+        # Materialize current editor state.
+        lines = [
+            self.code_editor.edited_lines.get(i, self.code_editor.code_lines[i])
+            for i in range(len(self.code_editor.code_lines))
+        ]
+
+        current = lines[line_idx]
+        before = current[:cursor_pos]
+        after = current[cursor_pos:]
+
+        parts = normalized.split("\n")
+        if len(parts) == 1:
+            lines[line_idx] = before + parts[0] + after
+            self.code_editor.code_lines = lines
+            self.code_editor.edited_lines = {}
+            self.code_editor.cursor_line = line_idx
+            self.code_editor.cursor_pos = cursor_pos + len(parts[0])
+            if hasattr(self.code_editor, "ensure_cursor_visible"):
+                self.code_editor.ensure_cursor_visible()
+            return
+
+        # Multiline paste path.
+        lines[line_idx] = before + parts[0]
+        insert_at = line_idx + 1
+
+        for mid in parts[1:-1]:
+            lines.insert(insert_at, mid)
+            insert_at += 1
+
+        lines.insert(insert_at, parts[-1] + after)
+
+        self.code_editor.code_lines = lines
+        self.code_editor.edited_lines = {}
+        self.code_editor.cursor_line = line_idx + len(parts) - 1
+        self.code_editor.cursor_pos = len(parts[-1])
+        if hasattr(self.code_editor, "ensure_cursor_visible"):
+            self.code_editor.ensure_cursor_visible()
+
+    def _editor_paste_from_clipboard(self):
+        """Read system clipboard and paste into terminal editor."""
+        clip_text = None
+
+        # Preferred: pygame clipboard API.
+        try:
+            if not pygame.scrap.get_init():
+                pygame.scrap.init()
+            raw = pygame.scrap.get(pygame.SCRAP_TEXT)
+            if raw:
+                if isinstance(raw, bytes):
+                    clip_text = raw.decode("utf-8", errors="replace").replace("\x00", "")
+                else:
+                    clip_text = str(raw)
+        except Exception:
+            clip_text = None
+
+        # Fallback: tkinter clipboard.
+        if not clip_text:
+            try:
+                import tkinter as tk
+
+                root = tk.Tk()
+                root.withdraw()
+                clip_text = root.clipboard_get()
+                root.destroy()
+            except Exception:
+                clip_text = None
+
+        if clip_text:
+            self._editor_insert_text(clip_text)
+
+    def _submit_haunted_terminal_code(self):
+        """Submit code specifically for haunted checkpoint 5."""
+        edited_code = self.code_editor.get_edited_code()
+        if not edited_code.strip():
+            self.console.set_output("Error: No code to submit!", is_error=True)
+            return
+
+        if not hasattr(self.puzzle, "evaluate_terminal_submission"):
+            self.console.set_output("Error: Terminal challenge is unavailable.", is_error=True)
+            return
+
+        self.puzzle.record_attempt()
+        result = self.puzzle.evaluate_terminal_submission(edited_code)
+        if hasattr(self.puzzle, "get_terminal_line_hints"):
+            self.code_editor.set_gutter_hints(self.puzzle.get_terminal_line_hints())
+        if result.success:
+            self.console.set_success("Stack implementation accepted.")
+        else:
+            if result.error:
+                self.console.set_output(f"Error: {result.error}", is_error=True)
+            else:
+                output_msg = f"Expected:\n{result.expected_output}\n\nGot:\n{result.output}"
+                self.console.set_output(output_msg, is_error=True)
+
+    def _is_haunted_terminal_needed(self) -> bool:
+        """Return True when checkpoint 5 terminal should be available."""
+        return (
+            self.puzzle.mode == "haunted-library"
+            and hasattr(self.puzzle, "haunted_terminal_active")
+            and self.puzzle.haunted_terminal_active()
+        )
+
+    def _draw_haunted_terminal_buttons(self):
+        """Draw run/close buttons near the haunted terminal UI."""
+        if not self.terminal_visible:
+            return
+
+        btn_w = 150
+        btn_h = 44
+        gap = 12
+        right_x = self.code_editor.x + self.code_editor.width - btn_w
+        y = self.code_editor.y - btn_h - 10
+
+        self.haunted_run_button_rect = pygame.Rect(right_x - (btn_w + gap) * 2, y, btn_w, btn_h)
+        self.haunted_hint_button_rect = pygame.Rect(right_x - (btn_w + gap), y, btn_w, btn_h)
+        self.haunted_close_button_rect = pygame.Rect(right_x, y, btn_w, btn_h)
+
+        pygame.draw.rect(self.screen, (55, 110, 65), self.haunted_run_button_rect, border_radius=8)
+        pygame.draw.rect(self.screen, (140, 220, 160), self.haunted_run_button_rect, 2, border_radius=8)
+        run_text = self.font_small.render("Run Code (F5)", True, (235, 255, 235))
+        self.screen.blit(run_text, run_text.get_rect(center=self.haunted_run_button_rect.center))
+
+        hint_loading = bool(getattr(self.puzzle, "_hint_loading", False))
+        hint_fill = (70, 92, 134) if hint_loading else (60, 90, 135)
+        hint_label = "AI Hint..." if hint_loading else "AI Hint (H)"
+        pygame.draw.rect(self.screen, hint_fill, self.haunted_hint_button_rect, border_radius=8)
+        pygame.draw.rect(self.screen, (175, 210, 255), self.haunted_hint_button_rect, 2, border_radius=8)
+        hint_text = self.font_small.render(hint_label, True, (240, 248, 255))
+        self.screen.blit(hint_text, hint_text.get_rect(center=self.haunted_hint_button_rect.center))
+
+        pygame.draw.rect(self.screen, (85, 65, 65), self.haunted_close_button_rect, border_radius=8)
+        pygame.draw.rect(self.screen, (220, 165, 165), self.haunted_close_button_rect, 2, border_radius=8)
+        close_text = self.font_small.render("Close Terminal (F4)", True, (255, 235, 235))
+        self.screen.blit(close_text, close_text.get_rect(center=self.haunted_close_button_rect.center))
+
+    def _draw_haunted_open_terminal_button(self):
+        """Draw button to re-open terminal after user closes it."""
+        if (
+            not self._is_haunted_terminal_needed()
+            or self.terminal_visible
+            or not self.haunted_terminal_closed
+        ):
+            self.haunted_open_button_rect = None
+            return
+
+        rect = pygame.Rect(self.code_editor.x + self.code_editor.width - 260, 20, 240, 50)
+        self.haunted_open_button_rect = rect
+        pygame.draw.rect(self.screen, (60, 90, 135), rect, border_radius=10)
+        pygame.draw.rect(self.screen, (175, 210, 255), rect, 2, border_radius=10)
+        txt = self.font_small.render("Open Terminal (T)", True, (240, 248, 255))
+        self.screen.blit(txt, txt.get_rect(center=rect.center))
+
+    def _sync_haunted_terminal_state(self):
+        """Open/close terminal overlay when checkpoint 5 is active."""
+        terminal_needed = self._is_haunted_terminal_needed()
+
+        if terminal_needed:
+            if self.haunted_terminal_closed:
+                if self.terminal_visible:
+                    self.terminal_visible = False
+                    pygame.key.stop_text_input()
+                self.haunted_run_button_rect = None
+                self.haunted_close_button_rect = None
+                return
+
+            if not self.terminal_visible:
+                self.terminal_visible = True
+                self.focused_area = "editor"
+                pygame.key.start_text_input()
+                self.haunted_terminal_loaded = False
+
+            if not self.haunted_terminal_loaded:
+                if hasattr(self.puzzle, "get_terminal_starter_code"):
+                    self.code_editor.set_code(self.puzzle.get_terminal_starter_code())
+                if hasattr(self.puzzle, "get_terminal_line_hints"):
+                    self.code_editor.set_gutter_hints(self.puzzle.get_terminal_line_hints())
+                if hasattr(self.puzzle, "get_terminal_instructions"):
+                    self.console.set_output(self.puzzle.get_terminal_instructions(), is_error=False)
+                self.haunted_terminal_loaded = True
+        else:
+            if self.terminal_visible:
+                self.terminal_visible = False
+                pygame.key.stop_text_input()
+            if hasattr(self.code_editor, "set_gutter_hints"):
+                self.code_editor.set_gutter_hints({})
+            self.haunted_terminal_loaded = False
+            self.haunted_terminal_closed = False
+            self.haunted_run_button_rect = None
+            self.haunted_close_button_rect = None
+            self.haunted_hint_button_rect = None
+            self.haunted_open_button_rect = None
+
     def _try_submit_code(self):
         """Execute the player's code and check if it's correct."""
         # Get the edited code from the editor
@@ -792,9 +1251,26 @@ class PuzzleState(BaseState):
         self.show_success_explanation = True
         self.success_explanation_text = explanation
         self.success_explanation_timer = 0
+
+    def _complete_haunted_library(self):
+        """Complete custom Haunted Library puzzle and use existing transition flow."""
+        self.puzzle_solved = True
+        self.puzzle.mark_solved()
+
+        if self.current_puzzle_id and self.current_puzzle_id not in self.solved_puzzles:
+            self.solved_puzzles.add(self.current_puzzle_id)
+            self.game_app.save_manager.mark_puzzle_solved(self.current_puzzle_id)
+            self._on_puzzle_solved(self.current_puzzle_id)
+
+        self._show_toast("The lock clicks open. Level complete!", duration=120)
+        self._show_level_complete_page()
     
     def update(self):
         """Update puzzle state."""
+        if self.level_complete_page_active:
+            # Freeze gameplay while completion page is visible.
+            return
+
         # Update intro timer
         if self.intro_active:
             self.intro_timer += self.game_app.clock.get_time()
@@ -803,6 +1279,19 @@ class PuzzleState(BaseState):
                 # Mark intro as viewed so it doesn't play again
                 level_intro_id = f"level_{self.puzzle.puzzle_id[0]}_intro"
                 self.game_app.save_manager.mark_cutscene_viewed(level_intro_id)
+
+        if self.puzzle.mode == "haunted-library":
+            self._sync_haunted_terminal_state()
+            if hasattr(self.puzzle, "update_haunted_library"):
+                self.puzzle.update_haunted_library(self.game_app.clock.get_time())
+            if (
+                not self.puzzle_solved
+                and hasattr(self.puzzle, "is_haunted_library_solved")
+                and self.puzzle.is_haunted_library_solved()
+            ):
+                self._complete_haunted_library()
+            self._update_terminal_fade()
+            return
         
         self.cursor_blink_time += 1
         self.animation_timer += 1
@@ -1028,20 +1517,25 @@ class PuzzleState(BaseState):
                 pygame.key.start_text_input()  # Enable text input for code editing
     
     def _exit_room(self):
-        """Exit the completed room and return to level select."""
-        # Save inventory before exiting
+        """Show level complete page before returning to level select."""
+        self._show_level_complete_page()
+
+    def _show_level_complete_page(self):
+        """Activate full-screen level completion page and persist progress."""
+        level_num = int(self.puzzle.puzzle_id[0]) if self.puzzle.puzzle_id else 1
+        self.level_complete_level_num = level_num
+
+        # Persist completion and inventory once.
         snippet_ids = list(self.snippet_inventory.snippets.keys())
         self.game_app.save_manager.save_inventory(snippet_ids)
-        
-        # Mark level as complete if this was the last room
-        level_num = int(self.puzzle.puzzle_id[0]) if self.puzzle.puzzle_id else 1
         self.game_app.save_manager.complete_level(level_num)
-        
-        # Show completion message
-        print(f"Level {level_num} complete! Returning to level select...")
-        
-        # Return to level select
-        self.game_app.change_state(GameStateEnum.LEVEL_SELECT)
+
+        self.level_complete_page_active = True
+        self.show_exit_confirm = False
+        self.terminal_visible = False
+        self.drag_workspace.hide()
+        self.snippet_ui.hide()
+        pygame.key.stop_text_input()
     
     def _get_object_dialogue(self, object_name: str) -> str:
         """Get Alex's dialogue for a specific object."""
@@ -1091,10 +1585,6 @@ class PuzzleState(BaseState):
                 "1E": Puzzle1EFinalChallenge,
                 # Level 2: Library
                 "2A": Puzzle2ABookSorting,
-                "2B": Puzzle2BCandleLighting,
-                "2C": Puzzle2CBookshelf,
-                "2D": Puzzle2DCardCatalog,
-                "2E": Puzzle2EMasterArchive
             }
             
             puzzle_class = puzzle_map.get(puzzle_id)
@@ -1378,7 +1868,7 @@ class PuzzleState(BaseState):
         # Define puzzle progression sequences per room
         puzzle_sequences = {
             "DETENTION HALL": ["1A", "1B", "1C", "1D", "1E"],
-            "LIBRARY": ["2A", "2B", "2C", "2D", "2E"],
+            "LIBRARY": ["2A"],
         }
         
         room = self.puzzle.room
@@ -1398,8 +1888,13 @@ class PuzzleState(BaseState):
         next_puzzle_id = self._get_next_puzzle_id(self.current_puzzle_id)
         
         if not next_puzzle_id:
-            # This was the last puzzle or no next puzzle found
-            print(f"[PUZZLE TRANSITION] No next puzzle after {self.current_puzzle_id}")
+            # No next puzzle in sequence. Only Level 2 (haunted terminal) should show
+            # immediate level-complete page here.
+            if str(self.current_puzzle_id).startswith("2"):
+                print(f"[PUZZLE TRANSITION] Final Level 2 puzzle reached at {self.current_puzzle_id}; showing completion page")
+                self._show_level_complete_page()
+            else:
+                print(f"[PUZZLE TRANSITION] No next puzzle after {self.current_puzzle_id}")
             return
         
         print(f"[PUZZLE TRANSITION] Transitioning from {self.current_puzzle_id} to {next_puzzle_id}")
@@ -1450,10 +1945,6 @@ class PuzzleState(BaseState):
             "1E": Puzzle1EFinalChallenge,
             # Level 2: Library
             "2A": Puzzle2ABookSorting,
-            "2B": Puzzle2BCandleLighting,
-            "2C": Puzzle2CBookshelf,
-            "2D": Puzzle2DCardCatalog,
-            "2E": Puzzle2EMasterArchive
         }
         
         puzzle_class = puzzle_map.get(puzzle_id)
@@ -1612,12 +2103,12 @@ class PuzzleState(BaseState):
         
         if not self.terminal_visible:
             instructions = [
-                "WASD/Arrows: Move | E: Interact | I: Inventory | ESC: Exit",
+                "WASD/Arrows: Move | E: Interact | ESC: Exit",
             ]
         elif self.current_puzzle_id:
             # Puzzle loaded - show all options (Hint button shown separately)
             instructions = [
-                "Type to edit | ENTER: Submit | E: Close | I: Inventory | ESC: Exit",
+                "Type to edit | ENTER: New line | F5: Run | E: Close | ESC: Exit",
             ]
         else:
             # Terminal open but no puzzle (shouldn't happen often)
@@ -1687,13 +2178,11 @@ class PuzzleState(BaseState):
         if not self.current_puzzle_id:
             return  # Don't show button if no puzzle loaded
         
-        # Position button to the right of the code editor
-        button_width = 140
+        # Create button rect for click detection - top left, below open terminal button
+        button_width = 100
         button_height = 50
-        button_x = self.code_editor.x + self.code_editor.width + 20
-        button_y = self.code_editor.y + 20
-        
-        # Create button rect for click detection
+        button_x = 20
+        button_y = 80
         self.hint_button_rect = pygame.Rect(button_x, button_y, button_width, button_height)
         
         # Button appearance (changes on hover and when hint is active)
@@ -1738,10 +2227,31 @@ class PuzzleState(BaseState):
     def draw(self):
         """Draw the puzzle screen."""
         self.screen.fill(BLACK)
+
+        if self.level_complete_page_active:
+            self._draw_level_complete_page()
+            return
         
         # Draw level intro overlay
         if self.intro_active:
             self._draw_level_intro()
+            return
+
+        if self.puzzle.mode == "haunted-library":
+            if hasattr(self.puzzle, "draw_haunted_library"):
+                self.puzzle.draw_haunted_library(self.screen)
+            if self.terminal_alpha > 0:
+                self._draw_terminal()
+            if self.terminal_visible:
+                self._draw_haunted_terminal_buttons()
+                self._draw_instructions()
+            else:
+                self.haunted_run_button_rect = None
+                self.haunted_close_button_rect = None
+                self.haunted_hint_button_rect = None
+            self._draw_haunted_open_terminal_button()
+            if self.show_exit_confirm:
+                self._draw_exit_confirmation()
             return
         
         # Draw room (always visible, full screen)
@@ -1783,9 +2293,12 @@ class PuzzleState(BaseState):
         # Draw speech bubble above Alex
         self._draw_speech_bubble()
         
-        # Draw hint button (if terminal is visible)
+        # Draw hint button only when terminal is open (inside terminal workflow)
         if self.terminal_visible:
             self._draw_hint_button()
+        else:
+            self.hint_button_rect = None
+            self.hint_button_hover = False
         
         # Instructions at bottom
         self._draw_instructions()
@@ -1809,6 +2322,41 @@ class PuzzleState(BaseState):
         # Draw toast notification LAST so it appears on top of all modals
         if self.toast_message:
             self._draw_toast()
+
+    def _draw_level_complete_page(self):
+        """Draw full-screen level complete page."""
+        # Backdrop
+        self.screen.fill((8, 12, 22))
+        overlay = pygame.Surface((self.width, self.height), pygame.SRCALPHA)
+        overlay.fill((18, 30, 52, 190))
+        self.screen.blit(overlay, (0, 0))
+
+        # Card
+        card_w, card_h = 760, 420
+        card_x = (self.width - card_w) // 2
+        card_y = (self.height - card_h) // 2
+        pygame.draw.rect(self.screen, (20, 28, 42), (card_x, card_y, card_w, card_h), border_radius=18)
+        pygame.draw.rect(self.screen, (120, 190, 255), (card_x, card_y, card_w, card_h), 3, border_radius=18)
+
+        title_font = pygame.font.Font(FONT_PATH, 72)
+        subtitle_font = pygame.font.Font(FONT_UI_PATH, 30)
+        body_font = pygame.font.Font(FONT_UI_PATH, 22)
+
+        title = title_font.render("LEVEL COMPLETE", True, (170, 235, 255))
+        title_rect = title.get_rect(center=(self.width // 2, card_y + 110))
+        self.screen.blit(title, title_rect)
+
+        subtitle = subtitle_font.render(f"Level {self.level_complete_level_num} cleared!", True, (230, 245, 255))
+        subtitle_rect = subtitle.get_rect(center=(self.width // 2, card_y + 180))
+        self.screen.blit(subtitle, subtitle_rect)
+
+        body = body_font.render("Amazing work. Your progress has been saved.", True, (210, 225, 245))
+        body_rect = body.get_rect(center=(self.width // 2, card_y + 245))
+        self.screen.blit(body, body_rect)
+
+        prompt = body_font.render("Press ENTER / SPACE to continue", True, (140, 210, 255))
+        prompt_rect = prompt.get_rect(center=(self.width // 2, card_y + 330))
+        self.screen.blit(prompt, prompt_rect)
     
     def _draw_level_intro(self):
         """Draw the 'Level 1' intro with fade-in effect."""
@@ -2218,3 +2766,4 @@ class PuzzleState(BaseState):
         footer_text = footer_font.render("This panel will close automatically...", True, (150, 150, 150))
         footer_rect = footer_text.get_rect(center=(self.width // 2, panel_y + panel_height - 20))
         self.screen.blit(footer_text, footer_rect)
+
