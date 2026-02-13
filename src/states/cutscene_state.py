@@ -331,6 +331,10 @@ class CutsceneState(BaseState):
         if self.ended:
             return
         self.ended = True
-        self.game_app.has_played = True
+        
+        # Mark that player is no longer first-time and save
+        self.game_app.save_manager.mark_not_first_time()
+        
+        # Start first puzzle
         puzzle = Puzzle1AAttendance()
         self.game_app.start_puzzle(puzzle)
