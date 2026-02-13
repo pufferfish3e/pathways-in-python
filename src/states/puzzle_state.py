@@ -12,10 +12,30 @@ from ..puzzles import (
     Puzzle1CursedCleanup,
     Puzzle1AAttendance, Puzzle1BLoopCounter, Puzzle1CConditional,
     Puzzle1DAccumulator, Puzzle1EFinalChallenge,
-    Puzzle2ABookSorting, Puzzle2BCandleLighting, Puzzle2CBookshelf, 
-    Puzzle2DCardCatalog, Puzzle2EMasterArchive,
+    Puzzle2ABookSorting,
     Puzzle3AContamination
 )
+
+# Optional Level 2 puzzle imports (some workspaces only ship 2A).
+try:
+    from ..puzzles.puzzle_2b_candle_lighting import Puzzle2BCandleLighting
+except Exception:
+    Puzzle2BCandleLighting = None
+
+try:
+    from ..puzzles.puzzle_2c_bookshelf import Puzzle2CBookshelf
+except Exception:
+    Puzzle2CBookshelf = None
+
+try:
+    from ..puzzles.puzzle_2d_card_catalog import Puzzle2DCardCatalog
+except Exception:
+    Puzzle2DCardCatalog = None
+
+try:
+    from ..puzzles.puzzle_2e_master_archive import Puzzle2EMasterArchive
+except Exception:
+    Puzzle2EMasterArchive = None
 from ..llm_integration import LLMPuzzleAssistant
 from ..snippet_system import SnippetInventory, SnippetLibrary, CollectibleSnippet
 
@@ -131,10 +151,6 @@ class PuzzleState(BaseState):
         self.terminal_visible = False
         self.terminal_alpha = 0  # For fade effect (0-255)
         self.fade_speed = 15  # Alpha change per frame
-        
-        # Terminal Workspace button rects (positioned to match actual visual layout)
-        ws_x, ws_y = 150, 50
-        self.terminal_run_button_rect = pygame.Rect(ws_x + 900 - 70, ws_y + 15, 60, 45)
         
         self.haunted_terminal_loaded = False  # Track terminal init for custom haunted checkpoint
         self.haunted_terminal_closed = False  # Allow player to close terminal during checkpoint 5
@@ -664,15 +680,6 @@ class PuzzleState(BaseState):
                 
                 # Check Terminal Workspace buttons (only if terminal visible)
                 if self.terminal_visible:
-                    print(f"[HINT DEBUG] Terminal is visible, checking buttons...")
-                    print(f"[HINT DEBUG] Run button rect: {self.terminal_run_button_rect}")
-                    
-                    # Check Run Button click
-                    if self.terminal_run_button_rect.collidepoint(mouse_x, mouse_y):
-                        print(f"[HINT DEBUG] Run button clicked!")
-                        self._try_submit_code()
-                        return
-                        
                     # Check Hint Button click (the one next to code editor)
                     if self.hint_button_rect and self.hint_button_rect.collidepoint(mouse_x, mouse_y):
                         print(f"[HINT DEBUG] 🎯 AI HINT BUTTON CLICKED!")
@@ -1655,13 +1662,19 @@ class PuzzleState(BaseState):
                 "1_CLEANUP": Puzzle1CursedCleanup,
                 # Level 2: Library
                 "2A": Puzzle2ABookSorting,
-                "2B": Puzzle2BCandleLighting,
-                "2C": Puzzle2CBookshelf,
-                "2D": Puzzle2DCardCatalog,
-                "2E": Puzzle2EMasterArchive,
                 # Level 3: Chemistry Lab
                 "3A": Puzzle3AContamination
             }
+
+            # Register optional Level 2 puzzles only when available in this workspace.
+            if Puzzle2BCandleLighting is not None:
+                puzzle_map["2B"] = Puzzle2BCandleLighting
+            if Puzzle2CBookshelf is not None:
+                puzzle_map["2C"] = Puzzle2CBookshelf
+            if Puzzle2DCardCatalog is not None:
+                puzzle_map["2D"] = Puzzle2DCardCatalog
+            if Puzzle2EMasterArchive is not None:
+                puzzle_map["2E"] = Puzzle2EMasterArchive
             
             puzzle_class = puzzle_map.get(puzzle_id)
             if puzzle_class:
@@ -2038,12 +2051,8 @@ class PuzzleState(BaseState):
             "1C": Puzzle1CConditional,
             "1D": Puzzle1DAccumulator,
             "1E": Puzzle1EFinalChallenge,
-            # Level 2: Library
+            # Level 2: Library (only 2A currently implemented)
             "2A": Puzzle2ABookSorting,
-            "2B": Puzzle2BCandleLighting,
-            "2C": Puzzle2CBookshelf,
-            "2D": Puzzle2DCardCatalog,
-            "2E": Puzzle2EMasterArchive,
             # Level 3: Chemistry Lab
             "3A": Puzzle3AContamination
         }
@@ -2176,18 +2185,7 @@ class PuzzleState(BaseState):
         
         # Synopsis/Description area - REMOVED as per user request to use separate box
             
-        # 3. Draw Buttons
-        # Run Button
-        mouse_pos = pygame.mouse.get_pos()
-        is_hover_run = self.terminal_run_button_rect.collidepoint(mouse_pos)
-        run_color = (80, 180, 100) if is_hover_run else (60, 140, 80)
-        pygame.draw.rect(terminal_surface, run_color, self.terminal_run_button_rect, border_radius=8)
-        pygame.draw.rect(terminal_surface, (100, 180, 120), self.terminal_run_button_rect, 2, border_radius=8)
-        run_text = self.font_small.render("Run", True, WHITE)
-        run_text_rect = run_text.get_rect(center=self.terminal_run_button_rect.center)
-        terminal_surface.blit(run_text, run_text_rect)
-        
-        # 4. Draw code editor and console
+        # 3. Draw code editor and console
         if self.terminal_alpha >= 255:
             self.code_editor.draw(terminal_surface)
             self.console.draw(terminal_surface)
@@ -2203,7 +2201,7 @@ class PuzzleState(BaseState):
             console_surface.set_alpha(self.terminal_alpha)
             terminal_surface.blit(console_surface, (self.console.x, self.console.y))
         
-        # 5. Controls Tip
+        # 4. Controls Tip
         controls_text = self.font_small.render("[ESC] Close  [ENTER] Execute Solution", True, (150, 150, 150))
         terminal_surface.blit(controls_text, (ws_x + 20, ws_y + ws_h - 35))
         

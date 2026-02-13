@@ -424,17 +424,40 @@ class PuzzleConsole:
         # Display output text
         if self.output_text:
             color = self.text_color
-            if self.is_error: color = (255, 150, 150)
-            elif self.is_success: color = (150, 255, 150)
-            
-            # Simple line splitting
-            current_y = self.y + 40
-            for line in self.output_text.split('\n'):
-                if current_y + 22 > self.y + self.height - 10:
+            if self.is_error:
+                color = (255, 150, 150)
+            elif self.is_success:
+                color = (150, 255, 150)
+
+            content_x = self.x + 15
+            content_y = self.y + 40
+            content_width = self.width - 30
+
+            wrapped_output_lines = self._wrap_text(self.output_text, content_width)
+            line_height = self.font_mono.get_height() + 4
+            max_lines_visible = max(1, (self.height - 60) // line_height)
+
+            max_scroll = max(0, len(wrapped_output_lines) - max_lines_visible)
+            self.scroll_offset = max(0, min(self.scroll_offset, max_scroll))
+
+            start_idx = self.scroll_offset
+            end_idx = min(len(wrapped_output_lines), start_idx + max_lines_visible)
+
+            for line in wrapped_output_lines[start_idx:end_idx]:
+                if content_y + line_height > self.y + self.height - 10:
                     break
                 surf = self.font_mono.render(line, True, color)
-                screen.blit(surf, (self.x + 15, current_y))
-                current_y += 22
+                screen.blit(surf, (content_x, content_y))
+                content_y += line_height
+            
+            # Optional page indicator when overflow occurs
+            if len(wrapped_output_lines) > max_lines_visible:
+                total_pages = max(1, (len(wrapped_output_lines) + max_lines_visible - 1) // max_lines_visible)
+                current_page = min(total_pages, (self.scroll_offset // max_lines_visible) + 1)
+                scroll_text = f"Page {current_page}/{total_pages} (use ↑/↓ to scroll)"
+                scroll_font = pygame.font.Font(None, 16)
+                scroll_surface = scroll_font.render(scroll_text, True, (120, 160, 120))
+                screen.blit(scroll_surface, (self.x + self.width - scroll_surface.get_width() - 12, self.y + self.height - 22))
         
         # Scanline overlay
         scanline_surface = pygame.Surface((self.width, self.height), pygame.SRCALPHA)
