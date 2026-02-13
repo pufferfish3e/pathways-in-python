@@ -4,9 +4,9 @@ import pygame
 from .base_state import BaseState
 from ..constants import *
 from ..puzzles import (
-    Puzzle1AAttendance,
     Puzzle2ABookSorting,
     Puzzle3AContamination,
+    Puzzle1CursedCleanup,
 )
 
 
@@ -18,8 +18,8 @@ class LevelSelectState(BaseState):
         1: {
             'name': 'DETENTION HALL',
             'concept': 'Lists & Loops & Logic',
-            'puzzles': 5,
-            'first_puzzle': Puzzle1AAttendance,
+            'puzzles': 1,
+            'first_puzzle': Puzzle1CursedCleanup,
         },
         2: {
             'name': 'LIBRARY',

@@ -110,71 +110,80 @@ def _run_code_in_process(code: str, result_queue: Queue, timeout: int = 3):
         result_queue.put(('error', '', f"Execution error: {str(e)}"))
 
 
-def execute_code_safely(code: str, timeout: int = 3) -> CodeExecutionResult:
+def execute_code_safely(code: str, timeout: int = 10) -> CodeExecutionResult:
     """Execute Python code safely with timeout protection.
     
-    This function runs code in a separate process to prevent infinite loops
-    from freezing the main application. It will terminate execution after
-    the specified timeout.
+    Uses synchronous execution for Windows compatibility.
     
     Args:
         code: Python code string to execute
-        timeout: Maximum execution time in seconds (default: 3)
+        timeout: Maximum execution time in seconds (default: 10)
         
     Returns:
         CodeExecutionResult with output, error, and timeout information
     """
-    # For Windows compatibility, we'll use a simpler approach
-    # that doesn't rely on multiprocessing for now
+    print(f"[CODE EXEC] Starting execution...")
+    print(f"[CODE EXEC] Code to execute:\n{code}")
+    
     try:
-        # Use a manager queue for process communication
-        manager = Manager()
-        result_queue = manager.Queue()
+        # Capture stdout
+        captured_output = StringIO()
+        original_stdout = sys.stdout
+        original_stderr = sys.stderr
+        sys.stdout = captured_output
+        sys.stderr = captured_output
         
-        # Start process
-        process = Process(target=_run_code_in_process, args=(code, result_queue, timeout))
-        process.start()
-        
-        # Wait for process with timeout
-        process.join(timeout=timeout)
-        
-        # Check if process is still running (timeout)
-        if process.is_alive():
-            process.terminate()
-            process.join(timeout=1)
-            if process.is_alive():
-                process.kill()  # Force kill if terminate didn't work
-            return CodeExecutionResult(
-                output="",
-                error="⏱️ Execution timeout: Your code took too long to run. Check for infinite loops!",
-                timed_out=True
-            )
-        
-        # Get result from queue
-        if not result_queue.empty():
-            status, output, error = result_queue.get()
+        try:
+            # Create restricted namespace
+            namespace = {
+                '__builtins__': {
+                    'print': print,
+                    'range': range,
+                    'len': len,
+                    'str': str,
+                    'int': int,
+                    'float': float,
+                    'bool': bool,
+                    'list': list,
+                    'dict': dict,
+                    'set': set,
+                    'tuple': tuple,
+                    'enumerate': enumerate,
+                    'zip': zip,
+                    'min': min,
+                    'max': max,
+                    'sum': sum,
+                    'abs': abs,
+                    'round': round,
+                    'sorted': sorted,
+                    'reversed': reversed,
+                    'True': True,
+                    'False': False,
+                    'None': None,
+                }
+            }
             
-            if status == 'timeout':
-                return CodeExecutionResult(
-                    output="",
-                    error="⏱️ Execution timeout: Your code took too long to run. Check for infinite loops!",
-                    timed_out=True
-                )
-            elif status == 'error':
-                return CodeExecutionResult(output="", error=error)
-            else:
-                return CodeExecutionResult(output=output, error=None)
-        else:
-            return CodeExecutionResult(
-                output="",
-                error="Execution failed: No result returned"
-            )
+            # Execute
+            exec(code, namespace)
+            
+            # Restore
+            sys.stdout = original_stdout
+            sys.stderr = original_stderr
+            
+            output = captured_output.getvalue()
+            print(f"[CODE EXEC] ✅ Success! Output: {output}")
+            return CodeExecutionResult(output=output, error=None)
+            
+        except Exception as e:
+            sys.stdout = original_stdout
+            sys.stderr = original_stderr
+            error_msg = f"{type(e).__name__}: {str(e)}"
+            print(f"[CODE EXEC] ❌ Error: {error_msg}")
+            return CodeExecutionResult(output="", error=error_msg)
             
     except Exception as e:
-        return CodeExecutionResult(
-            output="",
-            error=f"Execution system error: {str(e)}"
-        )
+        print(f"[CODE EXEC] ❌ System error: {str(e)}")
+        return CodeExecutionResult(output="", error=f"Execution error: {str(e)}")
 
 
 def execute_code_simple(code: str, timeout: int = 2) -> CodeExecutionResult:

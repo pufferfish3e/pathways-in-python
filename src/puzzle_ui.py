@@ -219,25 +219,20 @@ class CodeEditor:
         return tokens
     
     def draw(self, screen: pygame.Surface):
-        """Draw the code editor with CRT aesthetic."""
+        """Draw the code editor with modern or CRT aesthetic."""
         # Background - use image if available
         if self.bg_image:
             screen.blit(self.bg_image, (self.x, self.y))
+            # Scanline overlay for CRT only
+            scanline_surface = pygame.Surface((self.width, self.height), pygame.SRCALPHA)
+            for y in range(0, self.height, 3):
+                pygame.draw.line(scanline_surface, (0, 0, 0, 80), (0, y), (self.width, y), 1)
+            screen.blit(scanline_surface, (self.x, self.y))
         else:
-            pygame.draw.rect(screen, self.bg_color, (self.x, self.y, self.width, self.height))
+            pygame.draw.rect(screen, (25, 30, 45), (self.x, self.y, self.width, self.height), border_radius=10)
+            pygame.draw.rect(screen, self.line_num_color, (self.x, self.y, self.width, self.height), 2, border_radius=10)
         
-        # Bezel/border (monitor frame effect)
-        pygame.draw.rect(screen, (40, 40, 40), (self.x - 5, self.y - 5, self.width + 10, self.height + 10), 8)
-        pygame.draw.rect(screen, (60, 60, 60), (self.x - 3, self.y - 3, self.width + 6, self.height + 6), 2)
-        
-        # Scanline overlay
-        scanline_surface = pygame.Surface((self.width, self.height), pygame.SRCALPHA)
-        for y in range(0, self.height, 3):
-            pygame.draw.line(scanline_surface, (0, 0, 0, 80),
-                           (0, y), (self.width, y), 1)
-        screen.blit(scanline_surface, (self.x, self.y))
-        
-        # Draw code with LEFT ALIGNMENT (not centered) and EDITABLE IN PLACE
+        # Draw code
         if self.code_lines:
             line_height = 30  # Line height to match font size
             padding_left = 30  # Left padding from bezel
@@ -254,15 +249,11 @@ class CodeEditor:
                     break
                 line = self.code_lines[i]
                 
-                # Get the actual line to display (edited or original)
                 display_line = self.edited_lines.get(i, line)
-                
-                # Check if this is the line being edited
                 is_editing = (i == self.cursor_line)
                 
-                # Highlight the current line being edited
                 if is_editing:
-                    pygame.draw.rect(screen, (20, 80, 20), (self.x + 10, current_y - 5, self.width - 20, line_height))
+                    pygame.draw.rect(screen, (40, 60, 100), (self.x + 5, current_y - 2, self.width - 10, line_height), border_radius=4)
                 
                 # Render line number
                 line_num_text = self.font_mono.render(f"{i+1:2d}", True, self.line_num_color)
@@ -277,22 +268,19 @@ class CodeEditor:
                 code_x = self.x + padding_left + 50  # Line numbers + spacing
                 
                 if is_editing:
-                    # Show cursor and allow editing (no syntax highlight during edit)
                     before_cursor = display_line[:self.cursor_pos]
                     after_cursor = display_line[self.cursor_pos:]
                     
                     before_text = self.font_mono.render(before_cursor, True, self.text_color)
                     screen.blit(before_text, (code_x, current_y))
                     
-                    # Draw cursor
                     cursor_x = code_x + before_text.get_width()
-                    pygame.draw.line(screen, (0, 255, 100), (cursor_x, current_y), (cursor_x, current_y + line_height - 5), 2)
+                    # Blinking cursor handled in state update or just draw solid
+                    pygame.draw.line(screen, (100, 200, 255), (cursor_x, current_y), (cursor_x, current_y + line_height - 5), 2)
                     
-                    # Render after cursor
                     after_text = self.font_mono.render(after_cursor, True, self.text_color)
                     screen.blit(after_text, (cursor_x, current_y))
                 else:
-                    # Render with syntax highlighting
                     if self.enable_syntax_highlight:
                         tokens = self._tokenize_line(display_line)
                         current_x = code_x
@@ -302,7 +290,6 @@ class CodeEditor:
                             screen.blit(token_surface, (current_x, current_y))
                             current_x += token_surface.get_width()
                     else:
-                        # No syntax highlighting
                         code_text = self.font_mono.render(display_line, True, self.text_color)
                         screen.blit(code_text, (code_x, current_y))
                 
@@ -430,59 +417,24 @@ class PuzzleConsole:
         pygame.draw.rect(screen, (40, 40, 40), (self.x - 5, self.y - 5, self.width + 10, self.height + 10), 8)
         pygame.draw.rect(screen, (60, 60, 60), (self.x - 3, self.y - 3, self.width + 6, self.height + 6), 2)
         
-        # Label
-        label_font = pygame.font.Font(None, FONT_SIZE_CONSOLE_LABEL)
-        label_text = label_font.render("output:", True, (0, 200, 100))
-        screen.blit(label_text, (self.x + 20, self.y + 15))
+        # Output label
+        label_surf = self.font_mono.render("OUTPUT:", True, (150, 170, 190))
+        screen.blit(label_surf, (self.x + 15, self.y + 10))
         
-        # Draw output text below label with padding
+        # Display output text
         if self.output_text:
-            # Content area with padding from bezel
-            content_x = self.x + 20
-            content_y = self.y + 50  # Below the label
-            content_width = self.width - 40
+            color = self.text_color
+            if self.is_error: color = (255, 150, 150)
+            elif self.is_success: color = (150, 255, 150)
             
-            # Wrap complete output while preserving explicit newlines.
-            wrapped_output_lines = self._wrap_text(self.output_text, content_width)
-            
-            line_height = self.font_mono.get_height() + 4
-            max_lines_visible = (self.height - 60) // line_height  # Calculate how many lines fit
-            
-            # Clamp scroll offset to valid range
-            max_scroll = max(0, len(wrapped_output_lines) - max_lines_visible)
-            self.scroll_offset = min(self.scroll_offset, max_scroll)
-            
-            # Draw scroll indicator if there's more content
-            if len(wrapped_output_lines) > max_lines_visible:
-                total_pages = max(1, (len(wrapped_output_lines) + max_lines_visible - 1) // max_lines_visible)
-                current_page = min(total_pages, (self.scroll_offset // max_lines_visible) + 1)
-                scroll_text = f"[Page {current_page}/{total_pages}] Use ↑↓ to scroll"
-                scroll_font = pygame.font.Font(None, 16)
-                scroll_surface = scroll_font.render(scroll_text, True, (100, 150, 100))
-                screen.blit(scroll_surface, (self.x + 20, self.y + self.height - 25))
-            
-            # Draw visible lines starting from scroll offset
-            current_y = content_y
-            for i in range(max_lines_visible):
-                line_idx = self.scroll_offset + i
-                if line_idx >= len(wrapped_output_lines):
+            # Simple line splitting
+            current_y = self.y + 40
+            for line in self.output_text.split('\n'):
+                if current_y + 22 > self.y + self.height - 10:
                     break
-                
-                line = wrapped_output_lines[line_idx]
-                
-                # Determine color based on state
-                if self.is_success:
-                    text_color = self.success_color
-                elif self.is_error:
-                    text_color = self.error_color
-                else:
-                    text_color = self.text_color
-                
-                # Render output line
-                if line:  # Only render non-empty lines
-                    output_text_surface = self.font_mono.render(line, True, text_color)
-                    screen.blit(output_text_surface, (content_x, current_y))
-                current_y += line_height
+                surf = self.font_mono.render(line, True, color)
+                screen.blit(surf, (self.x + 15, current_y))
+                current_y += 22
         
         # Scanline overlay
         scanline_surface = pygame.Surface((self.width, self.height), pygame.SRCALPHA)
@@ -623,6 +575,7 @@ class GameRoomRenderer:
         # Detention Hall objects
         detention_objects = [
             ('🔐 Digital Keypad', ['Puzzles', 'Detention Hall', 'digital keypad.png'], (80, 80)),
+            ('Graffiti-Covered Chalkboard', ['Puzzles', 'Detention Hall', 'Graffiti-Covered Chalkboard.png'], (120, 80)),
         ]
         
         # Library objects
@@ -897,6 +850,8 @@ class SpeechBubble:
         self.bg_color = (40, 40, 50, 240)  # Semi-transparent dark
         self.text_color = (255, 255, 255)
         self.border_color = (150, 200, 255)
+        self.avatar_surface = None
+        self.avatar_size = (80, 80)
     
     def show_message(self, message: str, typewriter: bool = True, auto_hide_frames: int = 0):
         """Show a message in the speech bubble.
@@ -941,8 +896,8 @@ class SpeechBubble:
             if self.display_timer >= self.auto_hide_duration:
                 self.hide()
     
-    def _wrap_text(self, text: str) -> list[str]:
-        """Wrap text to fit within max width.
+    def _wrap_text(self, text: str, available_width: int) -> list[str]:
+        """Wrap text to fit within available width.
         
         Returns:
             List of wrapped lines
@@ -955,7 +910,7 @@ class SpeechBubble:
             test_line = ' '.join(current_line + [word])
             text_surface = self.font.render(test_line, True, self.text_color)
             
-            if text_surface.get_width() <= self.max_width - self.padding * 2:
+            if text_surface.get_width() <= available_width:
                 current_line.append(word)
             else:
                 if current_line:
@@ -967,74 +922,103 @@ class SpeechBubble:
         
         return lines if lines else [""]
     
-    def draw(self, screen: pygame.Surface, x: int, y: int, anchor: str = "bottom"):
+    def draw(self, screen: pygame.Surface, x: int, y: int, anchor: str = "bottom", avatar: pygame.Surface = None):
         """Draw the speech bubble at specified position.
         
         Args:
             screen: Pygame surface to draw on
-            x: X position (center for top/bottom, left edge for top-left)
-            y: Y position (anchor point - top, bottom, or top-left)
-            anchor: 'top', 'bottom', or 'top-left'
+            x: X position
+            y: Y position
+            anchor: 'top', 'bottom', 'top-left', or 'bottom-right'
+            avatar: Optional avatar image to draw inside
         """
         if not self.visible or not self.text:
             return
         
+        # padding and dimensions
+        padding = self.padding
+        avatar_width = 0
+        if avatar:
+            avatar_width = self.avatar_size[0] + padding
+            
+        available_text_width = self.max_width - (padding * 2) - avatar_width
+        
         # Wrap text into lines
-        lines = self._wrap_text(self.text)
+        lines = self._wrap_text(self.text, available_text_width)
         
         # Calculate bubble dimensions
-        bubble_height = len(lines) * self.line_spacing + self.padding * 2
+        # Height is at least avatar height if provided
+        text_height = len(lines) * self.line_spacing
+        bubble_height = max(text_height, self.avatar_size[1] if avatar else 0) + padding * 2
         bubble_width = self.max_width
         
         # Calculate bubble position based on anchor
+        draw_tail = False
         if anchor == "top-left":
-            # Position at exact x, y (no centering, no tail)
             bubble_x = x
             bubble_y = y
-            draw_tail = False
+        elif anchor == "bottom-right":
+            bubble_x = screen.get_width() - bubble_width - 20
+            bubble_y = screen.get_height() - bubble_height - 20
         elif anchor == "bottom":
-            bubble_y = y - bubble_height - 10  # 10px gap above anchor
+            bubble_y = y - bubble_height - 10
             bubble_x = x - bubble_width // 2
             draw_tail = True
         else:  # "top"
-            bubble_y = y + 10  # 10px gap below anchor
+            bubble_y = y + 10
             bubble_x = x - bubble_width // 2
             draw_tail = True
+        
+        # Store rect for click detection (specifically for the close button)
+        self.rect = pygame.Rect(bubble_x, bubble_y, bubble_width, bubble_height)
         
         # Create semi-transparent surface for bubble
         bubble_surface = pygame.Surface((bubble_width, bubble_height), pygame.SRCALPHA)
         
         # Draw rounded rectangle background
         pygame.draw.rect(bubble_surface, self.bg_color, 
-                        (0, 0, bubble_width, bubble_height), border_radius=10)
+                        (0, 0, bubble_width, bubble_height), border_radius=15)
         pygame.draw.rect(bubble_surface, self.border_color, 
-                        (0, 0, bubble_width, bubble_height), width=2, border_radius=10)
+                        (0, 0, bubble_width, bubble_height), width=2, border_radius=15)
         
+        # Draw Avatar
+        if avatar:
+            # Scale avatar if necessary
+            scaled_avatar = pygame.transform.scale(avatar, self.avatar_size)
+            bubble_surface.blit(scaled_avatar, (padding, padding))
+            
         # Draw text lines
+        text_start_x = padding + avatar_width
         for i, line in enumerate(lines):
             text_surface = self.font.render(line, True, self.text_color)
-            text_x = self.padding
-            text_y = self.padding + i * self.line_spacing
-            bubble_surface.blit(text_surface, (text_x, text_y))
+            text_y = padding + i * self.line_spacing
+            # Vertically center text if bubble is taller than text
+            if text_height < self.avatar_size[1] and avatar:
+                text_y += (self.avatar_size[1] - text_height) // 2
+            bubble_surface.blit(text_surface, (text_start_x, text_y))
+            
+        # Draw X close button in top right
+        close_padding = 8
+        self.close_button_rel_rect = pygame.Rect(bubble_width - 25, 5, 20, 20)
+        pygame.draw.circle(bubble_surface, (100, 100, 120), self.close_button_rel_rect.center, 10)
+        x_font = pygame.font.SysFont(None, 20, bold=True)
+        x_text = x_font.render("X", True, (255, 255, 255))
+        x_rect = x_text.get_rect(center=self.close_button_rel_rect.center)
+        bubble_surface.blit(x_text, x_rect)
         
-        # Draw pointer/tail (small triangle pointing to speaker) - only if not top-left
+        # Adjust close button to absolute screen coordinates for click detection
+        self.close_button_rect = pygame.Rect(bubble_x + self.close_button_rel_rect.x, 
+                                            bubble_y + self.close_button_rel_rect.y, 
+                                            self.close_button_rel_rect.width, 
+                                            self.close_button_rel_rect.height)
+        
+        # Draw tail
         if draw_tail:
             tail_points = []
             if anchor == "bottom":
-                # Tail points down
-                tail_points = [
-                    (bubble_width // 2 - 10, bubble_height),
-                    (bubble_width // 2, bubble_height + 10),
-                    (bubble_width // 2 + 10, bubble_height)
-                ]
+                tail_points = [(bubble_width // 2 - 10, bubble_height), (bubble_width // 2, bubble_height + 10), (bubble_width // 2 + 10, bubble_height)]
             else:
-                # Tail points up
-                tail_points = [
-                    (bubble_width // 2 - 10, 0),
-                    (bubble_width // 2, -10),
-                    (bubble_width // 2 + 10, 0)
-                ]
-            
+                tail_points = [(bubble_width // 2 - 10, 0), (bubble_width // 2, -10), (bubble_width // 2 + 10, 0)]
             pygame.draw.polygon(bubble_surface, self.bg_color, tail_points)
             pygame.draw.lines(bubble_surface, self.border_color, False, tail_points, 2)
         

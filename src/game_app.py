@@ -4,7 +4,7 @@ import pygame
 import sys
 from .constants import *
 from .states import MenuState, CutsceneState, GameState, PuzzleState, LevelSelectState
-from .puzzles import Puzzle1AAttendance
+
 from .save_manager import SaveManager
 
 
