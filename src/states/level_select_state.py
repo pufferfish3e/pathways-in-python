@@ -16,8 +16,8 @@ class LevelSelectState(BaseState):
     LEVELS = {
         1: {
             'name': 'DETENTION HALL',
-            'concept': 'Lists & Comparison',
-            'puzzles': 1,  # Will be 5 when all detention puzzles are added
+            'concept': 'Lists & Loops & Logic',
+            'puzzles': 5,
             'first_puzzle': Puzzle1AAttendance,
         },
         2: {

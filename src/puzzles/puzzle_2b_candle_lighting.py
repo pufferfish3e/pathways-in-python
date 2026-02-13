@@ -67,10 +67,10 @@ Why this matters:
     def get_alex_hint(self) -> str:
         """Return a helpful hint from Alex."""
         hints = [
-            "💡 Alex: \"The candles are lighting, but there's unnecessary code here. For loops handle i automatically!\"",
-            "💡 Alex: \"Think about it - range() already increments i from 0 to 9. Do we really need to increment it ourselves?\"",
-            "💡 Alex: \"Check line 5. That i + 1 doesn't actually do anything because for loops auto-increment. We can remove it!\"",
-            "💡 Alex: \"For loops are different from while loops! range() manages the counter, so we never manually increment i!\"",
+            "Alex: \"The candles are lighting, but there's unnecessary code here. For loops handle i automatically!\"",
+            "Alex: \"Think about it - range() already increments i from 0 to 9. Do we really need to increment it ourselves?\"",
+            "Alex: \"Check line 5. That i + 1 doesn't actually do anything because for loops auto-increment. We can remove it!\"",
+            "Alex: \"For loops are different from while loops! range() manages the counter, so we never manually increment i!\"",
         ]
         return hints[min(self.attempts, len(hints) - 1)]
     

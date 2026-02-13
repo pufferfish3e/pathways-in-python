@@ -62,10 +62,10 @@ Why this matters:
     def get_alex_hint(self) -> str:
         """Return a helpful hint from Alex."""
         hints = [
-            "💡 Alex: \"The bookshelf won't move! We need to COUNT DOWN from 10 to 0, not up!\"",
-            "💡 Alex: \"Think about it - position starts at 10 and the loop runs while position > 0. We need to DECREASE!\"",
-            "💡 Alex: \"Check line 4. We're incrementing when we should be DECREMENTING. There's an operator for that!\"",
-            "💡 Alex: \"The -= operator is like += but backwards! position -= 1 means subtract 1 from position!\"",
+            "Alex: \"The bookshelf won't move! We need to COUNT DOWN from 10 to 0, not up!\"",
+            "Alex: \"Think about it - position starts at 10 and the loop runs while position > 0. We need to DECREASE!\"",
+            "Alex: \"Check line 4. We're incrementing when we should be DECREMENTING. There's an operator for that!\"",
+            "Alex: \"The -= operator is like += but backwards! position -= 1 means subtract 1 from position!\"",
         ]
         return hints[min(self.attempts, len(hints) - 1)]
     

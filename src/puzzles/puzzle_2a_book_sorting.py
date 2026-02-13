@@ -62,10 +62,10 @@ Why this matters:
     def get_alex_hint(self) -> str:
         """Return a helpful hint from Alex."""
         hints = [
-            "💡 Alex: \"Hmm, the code is running forever... We need to actually SAVE the incremented value!\"",
-            "💡 Alex: \"Think about it - we're calculating books_sorted + 1, but not storing it anywhere. How do we save values?\"",
-            "💡 Alex: \"Check line 4. Adding + 1 doesn't change the variable. We need the += operator to add AND save!\"",
-            "💡 Alex: \"The += operator is shorthand for books_sorted = books_sorted + 1. It adds to the variable and saves it!\"",
+            "Alex: \"Hmm, the code is running forever... We need to actually SAVE the incremented value!\"",
+            "Alex: \"Think about it - we're calculating books_sorted + 1, but not storing it anywhere. How do we save values?\"",
+            "Alex: \"Check line 4. Adding + 1 doesn't change the variable. We need the += operator to add AND save!\"",
+            "Alex: \"The += operator is shorthand for books_sorted = books_sorted + 1. It adds to the variable and saves it!\"",
         ]
         return hints[min(self.attempts, len(hints) - 1)]
     
