@@ -1,251 +1,172 @@
-# Pathways in Python 🎮🐍
+# Exit 0
 
-**EXIT 0: A Haunted School Debugging Adventure**
+**A spooky escape game where the only way out is to fix broken Python code.**
 
-An immersive educational game where you and your AI companion "Alex" debug your way through a haunted school. Learn Python fundamentals by fixing buggy code to unlock doors, solve puzzles, and escape!
+🏆 **1st place, Pathways in Python Tech for Good Hackathon 2026** (top 10 shortlisted from 300+ participants)
 
-## 🎯 Game Overview
+![Exit 0 main menu: a haunted school at night](docs/images/menu.jpg)
 
-You and Alex watch a viral video about a haunted school and decide to explore it together. Once inside, the door slams shut behind you—the only way out is to debug your way through 5 mysterious rooms, each teaching core Python concepts through hands-on puzzle solving.
+## What is it?
 
-### Core Game Loop
-- **5 Rooms × 5 Puzzles** = 25 total debugging challenges
-- **Progressive difficulty**: Each room introduces new concepts, with 5 variations to build mastery
-- **AI Companion**: Alex provides contextual hints, emotional support, and celebrates your victories
-- **Inline Code Editing**: Edit code directly in-game with syntax highlighting and instant feedback
+You and your friend Alex walk into a haunted school, and the door slams shut behind you. Every room is locked by a computer program that doesn't work. Fix the program and the door opens. Get stuck, and Alex helps you out.
 
-## 🏫 Rooms & Concepts
+> **Explain it like I'm 5:** imagine a puzzle box that only opens when you fix a mistake in the instructions written on it. Exit 0 is a whole building of those boxes. Alex is the friend who leans over and says "look at that line again" instead of telling you the answer.
 
-### 🎓 Room 1: Detention Hall (COMPLETED)
-**Core Concept**: Lists & Assignment vs Comparison
-- **Puzzle 1A**: Attendance System - Learn `.append()` vs `=`
+The name comes from programming: when a program finishes without any errors, it "exits with code 0". In this game, reaching exit 0 means you got out.
 
-### 📚 Room 2: Library (IMPLEMENTED)
-**Core Concept**: Loops & Iteration
-- **Puzzle 2A**: Book Sorting - While loop `+=` increment operators
-- **Puzzle 2B**: Candle Lighting - For loop auto-increment behavior  
-- **Puzzle 2C**: Bookshelf Mechanism - Decrement operators (`-=`)
-- **Puzzle 2D**: Card Catalog - Accumulation vs reassignment
-- **Puzzle 2E**: Master Archive - Nested loops (final challenge)
+## Why we built it
 
-### 🧪 Room 3: Science Lab (PLANNED)
-**Core Concept**: Boolean Logic & Conditionals
-- Complex AND/OR logic
-- Negation operators
-- Boolean operator precedence
+Learning to code often means staring at an error message you don't understand. Exit 0 turns that moment into a game. Players learn to read errors, spot bugs and fix them on their own, with just enough help to keep going.
 
-### 🎵 Room 4: Music Room (PLANNED)
-**Core Concept**: Arrays, Indexing & Off-by-One Errors
-- Zero-indexing, array bounds
-- 2D arrays
-- Handling arrays of different lengths
+## What it looks like
 
-### 💻 Room 5: Computer Lab (PLANNED)
-**Core Concept**: Synthesis - All Previous Concepts
-- Final boss with 6 bugs combining all learned concepts
-- Timed challenge with escalating complexity
+| Explore a room | Fix the code |
+| --- | --- |
+| ![The Detention Hall, seen from above, with desks and a chalkboard](docs/images/detention-hall.jpg) | ![The in-game code editor showing a short Python program with a bug](docs/images/code-editor.jpg) |
 
-## 🎨 Design Philosophy
+![The Haunted Library room, where you sort books to learn how a stack works](docs/images/library.jpg)
 
-### Visual Aesthetics
-- **CRT Terminal Aesthetic**: Green-on-black code editor with scanline effects
-- **Room-Specific Themes**: 
-  - Detention Hall: Institutional, fluorescent lighting
-  - Library: Warm candlelight glow, dusty atmosphere with particle effects
-- **Atmospheric Effects**: Candle flickers, dust motes, dynamic lighting
-- **Responsive UI**: Click or TAB to switch between room exploration and code editing
+## How you play
 
-### Learning Design
-- **No Direct Answers**: Students find bugs themselves (no line highlighting)
-- **Scaffolded Hints**: Alex provides 4-tier progressive hints based on attempt count
-- **Instant Feedback**: Code executes immediately with clear error messages
-- **Pattern Recognition**: Each room teaches variations of the same concept for mastery
-
-## 🚀 Features
-
-- 🎮 **Pygame**: Interactive game framework with retro aesthetics
-- 🔍 **BeautifulSoup4**: Web scraping for real-time Python documentation
-- 🤖 **LangChain**: AI-powered adaptive hints and emotional support from Alex
-- 🌈 **Syntax Highlighting**: Color-coded Python syntax in code editor
-- ✏️ **Inline Editing**: Edit code directly with cursor navigation
-- 🎯 **Real-Time Execution**: Immediate code validation and output display
-- ✨ **Particle Effects**: Atmospheric visual effects for immersion
-
-## 📋 Prerequisites
-
-- Python 3.10 or higher
-- UV package manager (recommended) or pip
-
-## 🔧 Installation
-
-### Using UV (Recommended)
-
-```bash
-# Install UV
-# On Windows:
-powershell -c "irm https://astral.sh/uv/install.ps1 | iex"
-
-# Create virtual environment and install dependencies
-uv venv
-.venv\Scripts\activate  # On Windows
-uv pip install -e .
+```mermaid
+flowchart LR
+    A[Pick your character] --> B[Walk around the room]
+    B --> C[Find an object<br/>with a broken program]
+    C --> D[Fix the code<br/>and run it]
+    D -->|It works| E[Door unlocks]
+    D -->|Still broken| F[Ask Alex for a hint]
+    F --> D
+    E --> G[Next room]
 ```
 
-### Using pip
+There are three rooms you can play right now. Each one teaches a different idea:
 
-```bash
-# Create virtual environment
-python -m venv .venv
-.venv\Scripts\activate  # On Windows
+| Room | What you learn | In plain words |
+| --- | --- | --- |
+| 🏫 Detention Hall | Lists, loops and if-statements | Keeping a list of things, repeating a step, and making choices |
+| 📚 Library | Stacks | A pile where the last thing you put on top is the first thing you take off, like a stack of plates |
+| 🧪 Chemistry Lab | Binary search | Finding something fast by checking the middle and throwing away the half it can't be in |
 
-# Install dependencies
-pip install -e .
+Two more rooms, the Music Room and the Computer Lab, are designed but not built yet.
+
+## How Alex helps
+
+Alex is powered by a large language model (an AI that understands and writes text, like ChatGPT). Alex never just hands over the answer. Instead, Alex reads your code and the error it gave, then gives a hint that gets clearer each time you ask.
+
+```mermaid
+flowchart TD
+    A[You ask Alex for a hint] --> B{How many times<br/>have you asked?}
+    B -->|1st time| C["A gentle nudge<br/>e.g. 'Check how each list is ordered.'"]
+    B -->|2nd time| D["A more specific clue<br/>e.g. 'Big runes should pair with small erasers.'"]
+    B -->|3rd time or more| E["A clear pointer<br/>e.g. 'Sort the erasers from biggest to smallest.'"]
 ```
 
-## 🎮 Usage
+If no AI is set up, Alex still helps, using hints written into each puzzle by hand.
 
-Run the game:
+## How it works
 
-```bash
-python main.py
+> **Explain it like I'm 5:** the game is like a theatre. One manager decides which scene is on stage (the menu, a story video or a room). Each puzzle is an actor that knows its broken lines and what the fixed version should do. Alex is a helper backstage who can be swapped for a different helper without changing the show.
+
+```mermaid
+flowchart TD
+    Main[main.py<br/>starts the game] --> App[GameApp<br/>picks which screen is showing<br/>and saves your progress]
+    App --> Menu[Menu and<br/>character select]
+    App --> Story[Story videos]
+    App --> Levels[Level select]
+    App --> Room[Puzzle room]
+    Room --> Puzzles[Puzzles<br/>one file per puzzle]
+    Room --> Runner[Code runner<br/>runs your fixed code]
+    Room --> AI[Alex<br/>AI hint helper]
+    AI --> Models[(Azure OpenAI, OpenAI,<br/>Anthropic, Groq,<br/>xAI or Ollama)]
 ```
 
-### Controls
+Here's what happens when you press **F5** to run your code:
 
-**Menu Navigation:**
-- `↑/↓` - Navigate menu options
-- `ENTER` - Select option
-
-**In-Game:**
-- `CLICK` or `TAB` - Switch focus between room and code editor
-- `ARROW KEYS` - Navigate code lines (when editor focused)
-- `TYPE` - Edit code inline
-- `ENTER` - Submit code for execution
-- `H` - Toggle hint from Alex
-- `ESC` - Return to menu
-
-**Code Editor:**
-- `←/→` - Move cursor within line
-- `↑/↓` - Move between lines
-- `BACKSPACE` - Delete character
-- Text input for editing
-
-## 📁 Project Structure
-
-```
-pathways-in-python/
-├── main.py                     # Entry point
-├── assets/                     # Images, backgrounds, videos
-│   ├── crt_terminal.png       # Code editor background
-│   ├── detention_room.png     # Room background
-│   └── menu_background.png    # Main menu
-├── src/
-│   ├── config.py              # Configuration settings
-│   ├── constants.py           # Colors, fonts, game constants
-│   ├── game_app.py            # Main game orchestrator
-│   ├── puzzle_ui.py           # UI components (editor, console, room)
-│   ├── visual_effects.py      # Particle systems and effects
-│   ├── llm_integration.py     # LangChain AI integration
-│   ├── scraper.py             # BeautifulSoup documentation fetcher
-│   ├── puzzles/
-│   │   ├── base_puzzle.py     # Base puzzle class
-│   │   ├── puzzle_1a_attendance.py      # Level 1 puzzle
-│   │   ├── puzzle_2a_book_sorting.py    # Level 2.1
-│   │   ├── puzzle_2b_candle_lighting.py # Level 2.2
-│   │   ├── puzzle_2c_bookshelf.py       # Level 2.3
-│   │   ├── puzzle_2d_card_catalog.py    # Level 2.4
-│   │   └── puzzle_2e_master_archive.py  # Level 2.5
-│   └── states/
-│       ├── menu_state.py      # Main menu
-│       ├── cutscene_state.py  # Story cutscenes
-│       ├── game_state.py      # Room exploration
-│       └── puzzle_state.py    # Puzzle solving interface
-├── fonts/                      # Custom fonts
-├── pyproject.toml             # Dependencies
-└── README.md                  # This file
+```mermaid
+sequenceDiagram
+    actor You
+    participant Room as Puzzle room
+    participant Runner as Code runner
+    participant Puzzle as Puzzle checker
+    You->>Room: Press F5
+    Room->>Runner: Run the edited code
+    Runner-->>Room: Output, or the error message
+    Room->>Puzzle: Is this the right answer?
+    Puzzle-->>Room: Yes or no
+    Room-->>You: Door opens, or try again
 ```
 
-## 🎓 Educational Goals
+A few details for developers:
 
-### Core Learning Outcomes
-1. **Debugging Mindset**: Reading error messages, identifying bugs, testing fixes
-2. **Python Fundamentals**: Variables, loops, conditionals, data structures
-3. **Problem-Solving**: Breaking down complex problems into smaller steps
-4. **Persistence**: Learning from mistakes, seeking help when stuck
-5. **Transfer**: Applying learned concepts to new contexts
+- **Puzzles:** each puzzle is a class that extends `BasePuzzle` and supplies its broken starting code and a checker. Adding a puzzle means adding one file in `src/puzzles/`.
+- **Code runner:** your code runs with a restricted set of Python built-ins, so it can only use safe basics like `print`, `len` and `range`, not things like opening files. It lives in `src/puzzles/code_executor.py`.
+- **Swappable AI:** Alex talks to every model through LangChain (a library that gives different AI providers one shared interface), so switching providers is a settings change, not a code change.
+- **Saving:** finished rooms, solved puzzles and watched cutscenes are saved to a local file, so you can pick up where you left off.
 
-### Skill Progression
-- **Room 1**: Foundation (assignment, comparison, lists)
-- **Room 2**: Iteration (loops, increments, nested structures)
-- **Room 3**: Logic (boolean operators, conditions)
-- **Room 4**: Data (arrays, indexing, bounds)
-- **Room 5**: Integration (all concepts combined)
+## Run it on your computer
 
-## 🤖 LangChain Integration
+You need **Python 3.10 or newer**.
 
-Alex uses LangChain to provide:
-- **Adaptive Difficulty**: Adjusts puzzle complexity based on performance
-- **Contextual Hints**: 4-tier progressive hint system
-- **Pattern Recognition**: Tracks common mistakes and provides targeted help
-- **Emotional Support**: Encouragement during frustration, celebration of wins
-- **Documentation Access**: Real-time Python docs via BeautifulSoup
+1. Download the code:
 
-## 🎨 Customization
+   ```bash
+   git clone https://github.com/pufferfish3e/pathways-in-python.git
+   cd pathways-in-python
+   ```
 
-### Adding New Puzzles
+2. Install what the game needs:
 
-1. Create a new puzzle file in `src/puzzles/`:
-```python
-from .base_puzzle import BasePuzzle, PuzzleResult
+   ```bash
+   python -m venv .venv
+   source .venv/bin/activate      # on Windows: .venv\Scripts\activate
+   pip install -e ".[openai]"
+   ```
 
-class MyPuzzle(BasePuzzle):
-    def __init__(self):
-        super().__init__(puzzle_id="XY", title="PUZZLE NAME", room="ROOM NAME")
-    
-    def get_buggy_code(self) -> str:
-        return "buggy code here"
-    
-    def get_solution_code(self) -> str:
-        return "fixed code here"
-    
-    def execute_code(self, code: str) -> PuzzleResult:
-        # Validation logic
-        pass
-```
+   Prefer [uv](https://docs.astral.sh/uv/)? Run `uv venv && uv pip install -e ".[openai]"` instead.
 
-2. Add to `src/puzzles/__init__.py`
-3. Import in game state to trigger puzzle
+3. Start the game:
 
-### Visual Theme Customization
+   ```bash
+   python main.py
+   ```
 
-Edit `src/constants.py` to change colors:
-```python
-# Library theme colors
-CANDLELIGHT_AMBER = (255, 191, 128)
-LIBRARY_WOOD = (101, 67, 33)
-```
+### Turning on AI hints (optional)
 
-## 📜 License
+1. Copy `.env.example` and name the copy `.env`.
+2. Paste in a key for **one** AI provider.
+3. Restart the game.
 
-See [LICENSE](LICENSE) file for details.
+The game uses the first provider it finds, in this order: Azure OpenAI, xAI, Groq, then OpenAI. The `openai` install option above covers both OpenAI and Azure OpenAI. For Groq or xAI, install with `".[groq]"` or `".[xai]"` instead. More detail is in [docs/AI_HINTS_SETUP.md](docs/AI_HINTS_SETUP.md).
 
-## 🤝 Contributing
+## Controls
 
-Contributions welcome! Ideas for new rooms, puzzles, visual effects, or accessibility improvements are appreciated.
+| Where | Key | What it does |
+| --- | --- | --- |
+| Menus | `←` `→` and `Enter` | Move and select |
+| Rooms | `W` `A` `S` `D` or arrow keys | Walk around |
+| Rooms | `E` | Look at an object, or close the code editor |
+| Code editor | Type, `Backspace`, `Enter` | Edit the code |
+| Code editor | `F5` | Run your code |
+| Code editor | **AI Hint** button | Ask Alex for help |
+| Anywhere | `Esc` | Go back |
 
-## 🐛 Known Issues
+## Built with
 
-- Infinite loop detection is approximate (checks for missing `+=` patterns)
-- Particle effects may impact performance on low-end systems
-- Some emoji symbols may not render correctly on all systems
+- [Python](https://www.python.org/) and [Pygame](https://www.pygame.org/) for the game itself
+- [LangChain](https://www.langchain.com/) for Alex's AI hints
+- [MoviePy](https://zulko.github.io/moviepy/) for the story videos
+- [pandas](https://pandas.pydata.org/) for the Chemistry Lab puzzle data
 
-## 🙏 Credits
+## Team
 
-- **Font**: You Murderer BB (menu titles)
-- **Code Font**: Hack Nerd Font
-- **Concept**: Inspired by educational debugging games and escape room mechanics
-- **AI Integration**: Powered by LangChain
+Built by a team of three:
 
----
+- [pufferfish3e](https://github.com/pufferfish3e), lead developer
+- [xTurtleXP](https://github.com/xTurtleXP)
+- [shi7ian](https://github.com/shi7ian)
 
-**Remember**: Debugging is a superpower! Every bug you find makes you a better programmer. 🐛➡️✨
+Our design notes from the hackathon, like how the puzzles get harder and how Alex was wired up, are in [docs/](docs/).
+
+## License
+
+MIT. See [LICENSE](LICENSE).

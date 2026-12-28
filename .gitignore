@@ -205,3 +205,9 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+# Exit 0: local game state and OS files
+src/save_data.json
+verify_output.txt
+.DS_Store
+Thumbs.db

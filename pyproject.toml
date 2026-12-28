@@ -1,7 +1,7 @@
 [project]
 name = "pathways-in-python"
 version = "0.1.0"
-description = "A pygame application with bs4 and langchain integration"
+description = "Exit 0: a haunted-school escape game where you debug Python, with LLM hints"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
